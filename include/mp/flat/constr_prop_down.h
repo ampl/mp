@@ -294,6 +294,13 @@ public:
                          ctx_new);
   }
 
+  /// x*y: monotone in a factor whose partner keeps its sign
+  void PropagateResult(MulConstraint& con, double , double , Context ctx) {
+    con.AddContext(ctx);           // merge context
+    const auto& args = con.GetArguments();
+    PropagateResult2Product(1.0, args[0], args[1], ctx);
+  }
+
   void PropagateResult(LogConstraint& con, double , double , Context ctx) {
     con.AddContext(ctx);           // merge context
     PropagateResult2Args(con.GetArguments(),     // monotone
@@ -437,23 +444,27 @@ public:
 
   /// Propagate result into QuadTerms
   void PropagateResult2QuadTerms(const QuadTerms& quadt, double , double , Context ctx) {
-    for (auto i=quadt.size(); i--; ) {
-      double coef_i = quadt.coef(i);
-      if (0.0!=std::fabs(coef_i)) {
-        // Propagate context in some cases.
-        auto var1 = quadt.var1(i), var2 = quadt.var2(i);
-        auto ctx12 = (coef_i>0.0) ? +ctx : -ctx;
-        if (MPD( lb(var1) ) >= 0.0 && MPD( lb(var2) ) >= 0.0) {
-          // leave as is
-        } else if (MPD( ub(var1) ) <= 0.0 && MPD( ub(var2) ) <= 0.0) {
-          ctx12 = -ctx12;
-        } else // Propagate mixed if not decidable, otherwise we miss some cases
-          ctx12 = Context::CTX_MIX;
-        MPD( PropagateResultOfInitExpr(var1, ctx12) );
-        if (var1!=var2)
-          MPD( PropagateResultOfInitExpr(var2, ctx12) );
-      }
-    }
+    for (auto i=quadt.size(); i--; )
+      PropagateResult2Product(quadt.coef(i),
+                              quadt.var1(i), quadt.var2(i), ctx);
+  }
+
+  /// Propagate context \a ctx of coef*x*y into x and y.
+  /// The product is monotone in each factor only if both factors
+  /// keep their signs; mixed context otherwise.
+  void PropagateResult2Product(double coef, int x, int y, Context ctx) {
+    if (0.0==coef)
+      return;
+    auto ctx12 = (coef>0.0) ? +ctx : -ctx;
+    if (MPD( lb(x) ) >= 0.0 && MPD( lb(y) ) >= 0.0) {
+      // leave as is
+    } else if (MPD( ub(x) ) <= 0.0 && MPD( ub(y) ) <= 0.0) {
+      ctx12 = -ctx12;
+    } else // Propagate mixed if not decidable, otherwise we miss some cases
+      ctx12 = Context::CTX_MIX;
+    MPD( PropagateResultOfInitExpr(x, ctx12) );
+    if (x!=y)
+      MPD( PropagateResultOfInitExpr(y, ctx12) );
   }
 
   /// Do nothing

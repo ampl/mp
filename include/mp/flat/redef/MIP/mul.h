@@ -21,6 +21,25 @@ int AssignResultVarMixedCtx(MC& mc, FuncCon&& con) {
   return r;
 }
 
+/// r = (functional constraint \a con) with context \a ctx;
+/// mixed context if \a ctx is not set.
+/// Converters keep one-sided contexts where the factors of a product
+/// already have them: a mixed context arriving later at a factor
+/// converted one-sidedly would be an error (redefinition lost).
+template <class MC, class FuncCon>
+int AssignResultVarWithCtx(MC& mc, FuncCon&& con, Context ctx) {
+  const int r = mc.AssignResultVar2Args(std::forward<FuncCon>(con));
+  mc.PropagateResultOfInitExpr(r, ctx.IsNone() ? Context::CTX_MIX : ctx);
+  return r;
+}
+
+/// Context of a term coef*r in an expression with context \a ctx
+inline Context TermContext(double coef, Context ctx) {
+  if (ctx.IsNone())
+    return Context::CTX_MIX;
+  return coef > 0.0 ? +ctx : -ctx;
+}
+
 /// Number of binary digits to represent 0..range
 inline int NumBinaryDigits(double range) {
   int k=0;
@@ -60,29 +79,37 @@ int FactorToExpand(MC& mc, int x, int y) {
 /// c*x*y, y integer with finite domain [ly, uy]: binary expansion
 /// y = ly + sum_j 2^j b_j, so that
 /// x*y = ly*x + sum_j 2^j (b_j * x), each b_j*x an IfThen (exact).
+/// For uy <= 0, y = uy - sum_j 2^j b_j instead: then all terms in x
+/// have one sign whenever y has one, and x keeps the context
+/// which the product gave it (PropagateResult2Product()).
 /// See Gupte, Ahmed, Cheon, Dey (2013), SIAM J. Optim. 23(2).
+/// @param ctx: context of the term c*x*y
 template <class MC>
-LinTerms ProductByBinaryExpansion(MC& mc, double c, int x, int y) {
-  const double ly = std::ceil(mc.lb(y)), range = std::floor(mc.ub(y)) - ly;
+LinTerms ProductByBinaryExpansion(
+    MC& mc, double c, int x, int y, Context ctx) {
+  const double ly = std::ceil(mc.lb(y)), uy = std::floor(mc.ub(y));
+  const double range = uy - ly;
+  const bool from_ub = uy <= 0.0;
+  const double base = from_ub ? uy : ly, dir = from_ub ? -1.0 : 1.0;
   assert(mc.is_var_integer(y));                 // see FactorToExpand()
   assert(ly > mc.PracticallyMinusInf() && mc.ub(y) < mc.PracticallyInf());
   assert(mc.lb(x) > mc.PracticallyMinusInf()    // big-Ms of the IfThens
          && mc.ub(x) < mc.PracticallyInf());
   assert(range >= 0.0 && NumBinaryDigits(range) <= 62);
-  LinTerms link { {1.0}, {y} };                 // y - sum 2^j b_j = ly
+  LinTerms link { {1.0}, {y} };          // y - dir * sum 2^j b_j = base
   LinTerms result;
-  if (ly)
-    result.add_term(c*ly, x);
+  if (base)
+    result.add_term(c*base, x);
   const int zero = int( mc.MakeFixedVar(0.0) );
   for (double w=1.0; w <= range; w *= 2.0) {
     const int b = int( mc.AddVar(0.0, 1.0, var::INTEGER) );
-    link.add_term(-w, b);
-    const int z = AssignResultVarMixedCtx(mc,  // z = b ? x : 0
-          IfThenConstraint{ {b, x, zero} });
-    result.add_term(c*w, z);
+    link.add_term(-dir*w, b);
+    const int z = AssignResultVarWithCtx(mc,   // z = b ? x : 0
+          IfThenConstraint{ {b, x, zero} }, TermContext(c*dir, ctx));
+    result.add_term(c*dir*w, z);
   }
   assert((int)link.size() == 1 + NumBinaryDigits(range)); // digits cover it
-  mc.AddConstraint( LinConEQ( std::move(link), {ly} ) );
+  mc.AddConstraint( LinConEQ( std::move(link), {base} ) );
   return result;
 }
 
@@ -152,11 +179,12 @@ protected:
     auto lin_terms = body.GetLinTerms();
     // Convert quadratic terms
     const auto& qp_terms = body.GetQPTerms();
+    const auto ctx = BodyContext(qc);
     for (int i=0; i<(int)qp_terms.size(); ++i) {
       auto c = qp_terms.coef(i);
       auto x = qp_terms.var1(i);
       auto y = qp_terms.var2(i);
-      lin_terms.add( LinearizeQPTerm(c, x, y) );
+      lin_terms.add( LinearizeQPTerm(c, x, y, ctx) );
     }
     // Sort linear body.
     lin_terms.sort_terms();
@@ -165,24 +193,36 @@ protected:
                              lin_terms, qc.GetRhsOrRange() } );
   }
 
-  LinTerms LinearizeQPTerm(double c, int x, int y) {
+  /// Context of the body of a static constraint, as in
+  /// ConstraintPropagatorsDown::PropagateResult(AlgebraicConstraint)
+  Context BodyContext(const ItemType& qc) {
+    return qc.lb() <= GetMC().PracticallyMinusInf() ? Context::CTX_NEG
+        : qc.ub() >= GetMC().PracticallyInf()
+          ? Context::CTX_POS : Context::CTX_MIX;
+  }
+
+  /// @param ctx: context of the constraint body containing c*x*y
+  LinTerms LinearizeQPTerm(double c, int x, int y, Context ctx) {
     if (GetMC().is_binary_var(x) ||
         GetMC().is_binary_var(y))
       return LinearizeProductWithBinaryVar(c, x, y);
     if (GetMC().UserAcceptsAndRecommends((MulConstraint*)nullptr)
         || FactorToExpand(GetMC(), x, y) >= 0)
-      return ProductAsMul(c, x, y);              // see MulConverter_MIP
+      return ProductAsMul(c, x, y, ctx);         // see MulConverter_MIP
     return ProductBySquares(GetMC(), c, x, y);
   }
 
   /// c*x*y -> c*r, r = x*y, for solvers taking products natively
   /// (acc:mul), or to be expanded exactly by MulConverter_MIP.
   /// Equal products share r.
-  LinTerms ProductAsMul(double c, int x, int y) {
+  /// r gets the context of the term c*r in a body with context
+  /// \a ctx, so that factors converted one-sidedly for the
+  /// quadratic constraint stay valid.
+  LinTerms ProductAsMul(double c, int x, int y, Context ctx) {
     if (y < x)
       std::swap(x, y);        // so that x*y and y*x are the same
-    auto r = AssignResultVarMixedCtx(GetMC(),
-          MulConstraint{ {x, y} } );
+    auto r = AssignResultVarWithCtx(GetMC(),
+          MulConstraint{ {x, y} }, TermContext(c, ctx));
     return { {c}, {r} };
   }
 
@@ -236,18 +276,22 @@ public:
   using ItemType = MulConstraint;
 
   /// Convert in any context
+  /// The parts get the context of the product: they are monotone
+  /// in a factor wherever the product is
   Context Convert(const ItemType& mc, int ) {
     const int x = mc.GetArguments()[0], y = mc.GetArguments()[1];
+    const auto ctx = mc.GetContext();
     LinTerms lt;
     if (GetMC().is_binary_var(x) || GetMC().is_binary_var(y)) {
       const bool fx = GetMC().is_binary_var(x);  // b*w = b ? w : 0
-      lt.add_term(1.0, AssignResultVarMixedCtx(GetMC(),
+      lt.add_term(1.0, AssignResultVarWithCtx(GetMC(),
                     IfThenConstraint{ {fx ? x : y, fx ? y : x,
-                                       int(GetMC().MakeFixedVar(0.0))} }));
+                                       int(GetMC().MakeFixedVar(0.0))} },
+                    ctx));
     } else {
       const int e = FactorToExpand(GetMC(), x, y);
       lt = e >= 0
-          ? ProductByBinaryExpansion(GetMC(), 1.0, e==x ? y : x, e)
+          ? ProductByBinaryExpansion(GetMC(), 1.0, e==x ? y : x, e, ctx)
           : ProductBySquares(GetMC(), 1.0, x, y);
     }
     lt.add_term(-1.0, mc.GetResultVar());        // r = lt

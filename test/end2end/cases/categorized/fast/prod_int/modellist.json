@@ -40,5 +40,74 @@
     "solvers": ["highs", "gurobi", "scip"],
     "options": { "mp_options": "cvt:quadcon=0" },
     "objective": 4
+  },
+  {
+    "name" : "mul_abs_ctx_01",
+    "tags" : ["integer", "quadraticnonconvex"],
+    "comment": "Product of abs() and an integer variable: abs() keeps the context of the product (before: redefinition could be lost)",
+    "objective" : 1
+  },
+  {
+    "name" : "mul_abs_ctx_01 linearized",
+    "files" : ["mul_abs_ctx_01.mod"],
+    "tags" : ["integer"],
+    "comment": "As mul_abs_ctx_01 with quadratic constraints linearized (exact products)",
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : 1
+  },
+  {
+    "name" : "mul_max_ctx_01",
+    "tags" : ["integer", "quadraticnonconvex"],
+    "comment": "Product of two max() results",
+    "objective" : 7
+  },
+  {
+    "name" : "mul_max_ctx_01 linearized",
+    "files" : ["mul_max_ctx_01.mod"],
+    "tags" : ["integer"],
+    "comment": "As mul_max_ctx_01 with quadratic constraints linearized (exact products)",
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : 7
+  },
+  {
+    "name" : "pow_abs_ctx_01",
+    "tags" : ["integer", "quadraticnonconvex"],
+    "comment": "Square of abs(): a product of integer factors when linearized",
+    "objective" : -3
+  },
+  {
+    "name" : "pow_abs_ctx_01 linearized",
+    "files" : ["pow_abs_ctx_01.mod"],
+    "tags" : ["integer"],
+    "comment": "As pow_abs_ctx_01 with quadratic constraints linearized (exact products)",
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : -3
+  },
+  {
+    "name" : "mul_min_neg_ctx_01",
+    "tags" : ["continuous", "quadraticnonconvex"],
+    "comment": "Product of two nonpositive factors; the integer one is expanded from its upper bound",
+    "objective" : 7
+  },
+  {
+    "name" : "mul_min_neg_ctx_01 linearized",
+    "files" : ["mul_min_neg_ctx_01.mod"],
+    "tags" : ["continuous"],
+    "comment": "As mul_min_neg_ctx_01 with quadratic constraints linearized (exact products)",
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : 7
+  },
+  {
+    "name" : "mul_min_neg_ctx_01 linearized boundsbest=1",
+    "files" : ["mul_min_neg_ctx_01.mod"],
+    "tags" : ["continuous"],
+    "comment": "As mul_min_neg_ctx_01 linearized, with best-known bounds submitted: min() and the product get one-sided contexts",
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0 cvt:pre:boundsbest=1" },
+    "objective" : 7
   }
 ]

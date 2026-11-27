@@ -1420,3 +1420,51 @@ TEST(CmpTolTest, HugeIntegerRhs__notDecidedByFPMargin) {
   EXPECT_EQ(0.0, t.Backend().ub(b));
   EXPECT_EQ(0, t.Backend().NumIndicators());
 }
+
+
+/// Products of abs/min results with integer factors, linearized
+/// exactly (cvt:mip:intprodbits): the factors are converted for the
+/// context of the product, and the product's parts keep that context.
+/// Before (R1F-05): "Part of expression redefinition could be lost".
+/// Builds  f(x) * y >= rhs  for integer x in [xl, xu], y in [yl, yu].
+template <class Tester>
+void AddProductCon(Tester& t, mp::NumericExpr fx, int y, double rhs) {
+  auto& m = t.GetModel();
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL, fx, m.MakeVariable(y)),
+                rhs) );
+}
+
+TEST(ProductCtxTest, AbsTimesNonnegInt__converts) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-3, 5, INTEGER), y = t.Var(0, 5, INTEGER);
+  auto& m = t.GetModel();
+  AddProductCon(t, m.MakeUnary(mp::expr::ABS, m.MakeVariable(x)), y, 12);
+  EXPECT_NO_THROW(t.ConvertModel());
+}
+
+/// Both factors nonpositive, x continuous: y is expanded from its
+/// upper bound, so that all terms in min(x,-1) have one sign
+TEST(ProductCtxTest, MinTimesNonposInt__converts) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear, "cvt:pre:boundsbest=1");
+  int x = t.Var(-5, 5), y = t.Var(-4, 0, INTEGER);
+  auto& m = t.GetModel();
+  auto mn = m.MakeBinary(mp::expr::MIN, m.MakeVariable(x),
+                         m.MakeNumericConstant(-1.0));
+  AddProductCon(t, mn, y, 6);
+  EXPECT_NO_THROW(t.ConvertModel());
+}
+
+/// abs(x)^2: the power becomes a product of integer factors
+TEST(ProductCtxTest, SquareOfAbs__converts) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-3, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto sq = m.MakeBinary(mp::expr::POW,
+                         m.MakeUnary(mp::expr::ABS, m.MakeVariable(x)),
+                         m.MakeNumericConstant(2.0));
+  t.Add( t.CmpE(GE, sq, 5) );
+  EXPECT_NO_THROW(t.ConvertModel());
+}

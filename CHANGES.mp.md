@@ -81,6 +81,11 @@ Summary of recent updates to the AMPL MP Library
   with growing memory. Such powers are now converted without
   quadratic constraints: exactly for integer arguments, otherwise by
   piecewise-linear approximation.
+- Fix (since 20261029): a product or square of `abs`, `min` or `max`
+  with an integer factor, such as `abs(x)*y >= 12` or `abs(x)^2 >= 5`,
+  failed with "Part of expression redefinition could be lost" when
+  linearized (HiGHS, or *acc:quad...=0*). The exact linearization of
+  the product now keeps the direction its factors were converted for.
 - Starting points for continuous models (no unfixed integer variables,
   also after reformulation), and for solvers without MIP starts: incoming
   primal values (for example, from `let x := ...` or `var x := ...`)
