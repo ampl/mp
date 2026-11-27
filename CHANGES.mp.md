@@ -81,6 +81,14 @@ Summary of recent updates to the AMPL MP Library
   with growing memory. Such powers are now converted without
   quadratic constraints: exactly for integer arguments, otherwise by
   piecewise-linear approximation.
+- Fix: the direction in which an expression was linearized could
+  rely on bounds of its result which the solver did not receive (with
+  the default *cvt:pre:boundsbest=0*), for example in
+  `min(3*x2, 0.5*x4 - 3)^2 > 3.5` or `max(x,1)*max(y,1) >= 12`: a
+  point violating the model was returned as optimal, or an infeasible
+  model as solved. Where the sign of a factor, of a power argument or
+  the order of if-then-else branches is known only from such bounds,
+  these bounds are now submitted.
 - Fix (since 20261029): a product or square of `abs`, `min` or `max`
   with an integer factor, such as `abs(x)*y >= 12` or `abs(x)^2 >= 5`,
   failed with "Part of expression redefinition could be lost" when

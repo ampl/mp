@@ -423,6 +423,8 @@ public:
   /// Value 4 is decided by the submitted model's class, known
   /// in PrepareVariables(); before that it answers as 0.
   bool if_submit_best_bounds_var(int v) const {
+    if ((size_t)v < var_best_bnd_req_.size() && var_best_bnd_req_[v])
+      return true;
     switch (if_submit_best_bounds_) {
     case 1: return true;
     case 2: return !is_var_nl(v);
@@ -430,6 +432,14 @@ public:
     case 4: return model_nl_known_ && !model_nl_;
     default: return false;
     }
+  }
+  /// Submit the best-known bounds of variable \a v whatever
+  /// cvt:pre:boundsbest says: a conversion relies on them, such as
+  /// one which is one-sided because of the sign of \a v.
+  void require_best_bounds_var(int v) {
+    if (var_best_bnd_req_.size() <= (size_t)v)
+      var_best_bnd_req_.resize(v+1);
+    var_best_bnd_req_[v] = true;
   }
   /// Is the submitted model nonlinear (nonlinear or quadratic
   /// constraints or objectives)? Valid after PrepareVariables()
@@ -843,6 +853,9 @@ private:
   /// Eliminated variables.
   /// Currently they are just fixed.
   std::vector<bool> var_elim_;
+  /// Variables whose best-known bounds are submitted in any case
+  /// (require_best_bounds_var())
+  std::vector<bool> var_best_bnd_req_;
   ///  Variables' names
   mutable VarNameVec var_names_;
   std::vector<std::string> var_names_storage_;

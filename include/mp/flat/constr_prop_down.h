@@ -175,9 +175,9 @@ public:
   void PropagateIfThenResultIntoCondition(Array3 args, Context ctx) {
     Context ctx_cond = Context::CTX_MIX;
     if (ctx.IsPositive() || ctx.IsNegative()) {
-      if (MPCD( lb(args[1]) ) >= MPCD( ub(args[2]) ))
+      if (IfGeForCtx(args[1], args[2]))
         ctx_cond = +ctx;
-      else if (MPCD( lb(args[2]) ) >= MPCD( ub(args[1]) ))
+      else if (IfGeForCtx(args[2], args[1]))
         ctx_cond = -ctx;
     }
     MPD( PropagateResultOfInitExpr(args[0], 0.0, 1.0, ctx_cond) );
@@ -241,14 +241,14 @@ public:
     auto x = con.GetArguments()[0];
     auto y = con.GetArguments()[1];
     Context ctx_x, ctx_y;
-    if (MPCD( lb(x) )>=0.0 ) {     // x >= 0
-      ctx_x = (MPCD( lb(y) ) >= 0.0)
+    if (IfLbForCtx(x, 0.0)) {      // x >= 0
+      ctx_x = IfLbForCtx(y, 0.0)
                   ? +ctx
-                  : MPCD( ub(y) ) <= 0.0
+                  : IfUbForCtx(y, 0.0)
                         ? -ctx: Context::CTX_MIX;
-      ctx_y = (MPCD( ub(x) ) <= 1.0)  // 0<=x<=1
+      ctx_y = IfUbForCtx(x, 1.0)     // 0<=x<=1
                   ? -ctx
-                  : MPCD( lb(x) ) >= 1.0  // x>=1
+                  : IfLbForCtx(x, 1.0)   // x>=1
                         ? +ctx
                         : Context::CTX_MIX;
     } else {
@@ -275,13 +275,14 @@ public:
     bool is_pow_odd = is_pow_int
         && !MPD( is_integer_value(pwr / 2.0) );
     bool is_pow_odd_pos = (pwr >= 0.0 && is_pow_odd);
-    if (is_pow_odd_pos) {            // some monotone cases
+    if (is_pow_odd_pos             // some monotone cases
+        || ctx.IsMixed()) {
       ctx_new = +ctx;
     } else
-      if (MPD( lb(arg) )>=0.0 ) {     // arg >= 0
+      if (IfLbForCtx(arg, 0.0)) {      // arg >= 0
         ctx_new = (pwr >= 0.0) ? +ctx : -ctx;
       } else
-        if (MPD( ub(arg) )<=0.0 && is_pow_int) {
+        if (is_pow_int && IfUbForCtx(arg, 0.0)) {
           if (pwr >= 0.0)
             ctx_new = -ctx;          // arg<=0, pwr even >=0
           else                       // pwr < 0
@@ -456,15 +457,52 @@ public:
     if (0.0==coef)
       return;
     auto ctx12 = (coef>0.0) ? +ctx : -ctx;
-    if (MPD( lb(x) ) >= 0.0 && MPD( lb(y) ) >= 0.0) {
-      // leave as is
-    } else if (MPD( ub(x) ) <= 0.0 && MPD( ub(y) ) <= 0.0) {
+    if (ctx12.IsMixed()) {
+      // nothing to decide
+    } else if (MPCD( lb(x) ) >= 0.0 && MPCD( lb(y) ) >= 0.0) {
+      IfLbForCtx(x, 0.0);          // leave as is
+      IfLbForCtx(y, 0.0);
+    } else if (MPCD( ub(x) ) <= 0.0 && MPCD( ub(y) ) <= 0.0) {
+      IfUbForCtx(x, 0.0);
+      IfUbForCtx(y, 0.0);
       ctx12 = -ctx12;
     } else // Propagate mixed if not decidable, otherwise we miss some cases
       ctx12 = Context::CTX_MIX;
     MPD( PropagateResultOfInitExpr(x, ctx12) );
     if (x!=y)
       MPD( PropagateResultOfInitExpr(y, ctx12) );
+  }
+
+  /// Whether v >= c, for deciding a context, by the best-known
+  /// bounds. A one-sided redefinition decided by this is valid only
+  /// if the solver receives the bound: where the hard bound does not
+  /// show it, the best-known bounds of v are submitted, whatever
+  /// cvt:pre:boundsbest says (before, a point violating the model
+  /// could be returned).
+  bool IfLbForCtx(int v, double c) {
+    if (MPCD( lb(v) ) < c)
+      return false;
+    if (MPCD( lb_hard(v) ) < c)
+      MPD( GetModel() ).require_best_bounds_var(v);
+    return true;
+  }
+  /// Whether v <= c, for deciding a context, see IfLbForCtx()
+  bool IfUbForCtx(int v, double c) {
+    if (MPCD( ub(v) ) > c)
+      return false;
+    if (MPCD( ub_hard(v) ) > c)
+      MPD( GetModel() ).require_best_bounds_var(v);
+    return true;
+  }
+  /// Whether v >= w, for deciding a context, see IfLbForCtx()
+  bool IfGeForCtx(int v, int w) {
+    if (MPCD( lb(v) ) < MPCD( ub(w) ))
+      return false;
+    if (MPCD( lb_hard(v) ) < MPCD( ub_hard(w) )) {
+      MPD( GetModel() ).require_best_bounds_var(v);
+      MPD( GetModel() ).require_best_bounds_var(w);
+    }
+    return true;
   }
 
   /// Do nothing

@@ -2016,5 +2016,39 @@
     "options" : { "presolve": 0 },
     "objective" : 1,
     "values" : { "solve_result_num": 0, "x-k": 0 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_01",
+    "tags" : ["logical", "quadraticnonconvex"],
+    "comment": "The context of min() in its square relies on its best-known upper bound -1, which is then submitted (before: not submitted; -4 at a violating point on SCIP and COPT)",
+    "options": { "presolve": 0 },
+    "objective" : -2
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_01 boundsbest=1",
+    "files" : ["ctx_sign_subm_bounds_01.mod"],
+    "tags" : ["logical", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_01 with best-known bounds submitted: the context may rely on them",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:pre:boundsbest=1",
+                 "mp2nl_options": "solver_options='cvt:pre:boundsbest=1'" },
+    "objective" : -2
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_02",
+    "tags" : ["logical", "quadraticnonconvex"],
+    "comment": "Product of max() results bounded below only by best-known bounds: infeasible (before: solved on SCIP)",
+    "options": { "presolve": 0 },
+    "values": { "solve_result": "infeasible" }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_02 boundsbest=1",
+    "files" : ["ctx_sign_subm_bounds_02.mod"],
+    "tags" : ["logical", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_02 with best-known bounds submitted: the context may rely on them",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:pre:boundsbest=1",
+                 "mp2nl_options": "solver_options='cvt:pre:boundsbest=1'" },
+    "values": { "solve_result": "infeasible" }
   }
 ]
