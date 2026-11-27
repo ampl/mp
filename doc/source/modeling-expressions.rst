@@ -577,7 +577,10 @@ Quadratic and power operators
     *expr-valued:* *expr1* raised to the *expr2* power.
     For *expr2* constant positive integer, the operator
     is passed to the solver natively if supported, otherwise
-    decomposed into quadratic constraints if the solver supports them,
+    decomposed into quadratic constraints if the solver supports them
+    and none of ``acc:quadle``, ``acc:quadeq``, ``acc:quadge`` is 0,
+    otherwise expanded exactly into products for a bounded integer
+    *expr1* (``cvt:mip:intprodbits``),
     otherwise approximated by a piecewise-linear function.
     See :ref:`nonlinear-functions` for details.
 
@@ -869,7 +872,10 @@ Supported functions
     natively if supported, otherwise :ref:`nonlinear-pl-approx` is applied.
     For *expr2* constant positive integer, the operator
     is passed to the solver natively if supported, otherwise
-    decomposed into quadratic constraints if the solver supports them,
+    decomposed into quadratic constraints if the solver supports them
+    and none of ``acc:quadle``, ``acc:quadeq``, ``acc:quadge`` is 0,
+    otherwise expanded exactly into products for a bounded integer
+    *expr1* (``cvt:mip:intprodbits``),
     otherwise approximated by a piecewise-linear function.
     To avoid using native handling
     of the ^ operator, set options ``acc:pow=0``, ``acc:expa=0``,

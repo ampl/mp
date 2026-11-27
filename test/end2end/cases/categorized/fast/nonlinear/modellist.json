@@ -1052,5 +1052,23 @@
     "files" : ["expA_base1.nl"],
     "comment": "1^x (AMPL folds it; this NL is that of 'var x >= -2, <= 3; var y; minimize o: y + 0.1*x; s.t. c: y >= 2^x;' with presolve 0 and the base edited to 1): the constant 1, not a^x, whose PL approximation divided by log(1) = 0. Optimum x = -2, y = 1",
     "objective": 0.8
+  },
+  {
+    "name" : "pow_quad_noloop_01 gurobi",
+    "files" : ["pow_quad_noloop_01.mod"],
+    "tags" : ["continuous", "quadratic"],
+    "solvers" : ["gurobi"],
+    "options": { "mp_options": "acc:quadge=0 acc:powconstexp=0" },
+    "comment": "Linearizing the QC by squares created powers, which were quadratized again: endless conversion with growing memory",
+    "objective": -2
+  },
+  {
+    "name" : "pow_quad_noloop_01 cplex",
+    "files" : ["pow_quad_noloop_01.mod"],
+    "tags" : ["continuous", "quadratic"],
+    "solvers" : ["cplex"],
+    "options": { "mp_options": "acc:quadge=0" },
+    "comment": "As above; CPLEX does not accept powers",
+    "objective": -2
   }
 ]

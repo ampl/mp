@@ -74,6 +74,13 @@ Summary of recent updates to the AMPL MP Library
   `abs()` or another `numberof` failed with "Part of expression
   redefinition could be lost" or, with a nested `numberof`, could give a
   wrong optimum.
+- Fix (since 4.2.1): when quadratic constraints were not accepted
+  (*acc:quadle*, *acc:quadeq* or *acc:quadge* set to 0) and powers
+  were not accepted either (CPLEX, or Gurobi with *acc:powconstexp=0*),
+  a model with a square such as `x^2 + z >= 1` was converted endlessly,
+  with growing memory. Such powers are now converted without
+  quadratic constraints: exactly for integer arguments, otherwise by
+  piecewise-linear approximation.
 - Starting points for continuous models (no unfixed integer variables,
   also after reformulation), and for solvers without MIP starts: incoming
   primal values (for example, from `let x := ...` or `var x := ...`)

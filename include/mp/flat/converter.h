@@ -2713,9 +2713,21 @@ public:
   /// Whether to quadratize pow(..., const_pos_int).
   /// The fact that we use IfPassQuadCon()
   /// is much Gurobi-biased: v9.5 does not PL-linearize Pow
-  /// for negative arguments
+  /// for negative arguments.
+  /// The user must accept all quadratic constraint kinds as well:
+  /// a quadratic constraint the user lowered (acc:quad*) is linearized
+  /// by squares (ProductBySquares), which creates new powers;
+  /// quadratizing those again would never terminate.
   bool IfQuadratizePowConstPosIntExp() const
-  { return IfPassQuadCon(); }
+  { return IfPassQuadCon() && UserAcceptsQC(); }
+
+  /// Whether the user (acc:quad*) accepts and recommends
+  /// all quadratic constraint kinds
+  bool UserAcceptsQC() const {
+    return UserAcceptsAndRecommends((const QuadConLE*)nullptr)
+        && UserAcceptsAndRecommends((const QuadConEQ*)nullptr)
+        && UserAcceptsAndRecommends((const QuadConGE*)nullptr);
+  }
 
   /// Recognition mode for SOCP cones
   int IfPassSOCPCones() const { return options_.passSOCPCones_; }
