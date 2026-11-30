@@ -2,6 +2,9 @@ Summary of recent updates to CP-SAT for AMPL
 ============================================
 
 ## unreleased
+- Fix: each solve took up to 0.5 seconds longer than the solver itself
+  (for example, 0.6 s instead of 0.1 s for a trivial model), also each
+  pass of a multi-objective solve.
 - Bounds of integer-valued rows and of integer variables within the
   converter's integrality tolerance *cvt:pre:inteps* (default 0) of an
   integer are taken as that integer, otherwise the rule below applies.

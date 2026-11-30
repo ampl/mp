@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include <condition_variable>
 #include <cfloat>
 #include <cmath>
 #include <fstream>
@@ -44,27 +45,37 @@ bool InterruptCpsat(void* p) {
 /// or when the optional \a extra_stop returns true (polled likewise).
 /// A thread polls the flag because the signal handler cannot call
 /// sat::StopSearch() itself (it is not async-signal-safe).
-/// The destructor joins the thread, also when the solve throws.
+/// The destructor wakes and joins the thread, also when the solve
+/// throws: it does not wait for the polling period to end (before,
+/// a 500 ms sleep added up to 0.5 s to every solve).
 class InterruptWatcher {
 public:
   InterruptWatcher(const std::atomic<bool>& flag, sat::Model* model,
                    std::function<bool()> extra_stop = {})
     : thread_([this, &flag, model, extra_stop = std::move(extra_stop)] {
-        while (!done_.load()) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (!done_) {
           if (flag.load() || (extra_stop && extra_stop())) {
             sat::StopSearch(model);
             return;
           }
-          std::this_thread::sleep_for(std::chrono::milliseconds(500));
+          cv_.wait_for(lock, std::chrono::milliseconds(500),
+                       [this] { return done_; });
         }
       }) { }
   ~InterruptWatcher() {
-    done_.store(true);
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      done_ = true;
+    }
+    cv_.notify_one();
     thread_.join();
   }
 private:
-  std::atomic<bool> done_{false};
-  std::thread thread_;              // after done_: started last
+  std::mutex mutex_;
+  std::condition_variable cv_;
+  bool done_ = false;               // guarded by mutex_
+  std::thread thread_;              // after the others: started last
 };
 
 /// Feeds CP-SAT's incumbents and bounds to MP's plateau logic, and
