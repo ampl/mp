@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1519,15 +1520,25 @@ TEST(ProductCtxTest, AbsTimesNonnegInt__converts) {
   EXPECT_NO_THROW(t.ConvertModel());
 }
 
+/// Make  kind(v, c)  for kind MIN or MAX. These are vararg kinds:
+/// MakeBinary() with them builds a malformed expression
+/// (checked only by a debug assertion)
+template <class Tester>
+mp::NumericExpr MinMax(Tester& t, mp::expr::Kind kind, int v, double c) {
+  auto& m = t.GetModel();
+  auto b = m.BeginIterated(kind, 2);
+  b.AddArg(m.MakeVariable(v));
+  b.AddArg(m.MakeNumericConstant(c));
+  return m.EndIterated(b);
+}
+
 /// Both factors nonpositive, x continuous: y is expanded from its
 /// upper bound, so that all terms in min(x,-1) have one sign
 TEST(ProductCtxTest, MinTimesNonposInt__converts) {
   mp::Env e;
   Disj2IndTester t(e, kAccLinear, "cvt:pre:boundsbest=1");
   int x = t.Var(-5, 5), y = t.Var(-4, 0, INTEGER);
-  auto& m = t.GetModel();
-  auto mn = m.MakeBinary(mp::expr::MIN, m.MakeVariable(x),
-                         m.MakeNumericConstant(-1.0));
+  auto mn = MinMax(t, mp::expr::MIN, x, -1.0);
   AddProductCon(t, mn, y, 6);
   EXPECT_NO_THROW(t.ConvertModel());
 }
@@ -1579,6 +1590,81 @@ TEST(ProductCtxTest, OddPowerOfMixedAbs__converts) {
   t.Minimize( m.MakeVariable(x) );
   t.Add( t.CmpE(GE, cube, 2) );
   EXPECT_NO_THROW(t.ConvertModel());
+}
+
+
+/// A context decided by the sign of best-known bounds submits
+/// these bounds, whatever cvt:pre:boundsbest says (R1F-04).
+/// Each model has a result variable whose sign is known only from
+/// its best-known bounds: max(x, 1) >= 1, min(x, -1) <= -1.
+
+/// Number of submitted variables with bounds exactly [lb, ub]
+int NumVarsWithBounds(Disj2IndTester& t, double lb, double ub) {
+  int n = 0;
+  for (int v = t.Backend().NumVars(); v--; )
+    n += t.Backend().lb(v) == lb && t.Backend().ub(v) == ub;
+  return n;
+}
+
+/// Submitted bounds and types of all variables, for failure messages
+std::string DumpVarBounds(Disj2IndTester& t) {
+  std::string r;
+  for (int v = 0; v < t.Backend().NumVars(); ++v)
+    r += std::to_string(v) + ": [" + std::to_string(t.Backend().lb(v))
+        + ", " + std::to_string(t.Backend().ub(v)) + "]"
+        + (INTEGER == t.Backend().type(v) ? " int\n" : "\n");
+  return r;
+}
+
+/// max(x,1) * max(y,1) >= 12 for integer x, y in [-3, 5]:
+/// both factors are >= 1 by best-known bounds only, and the product
+/// is monotone in each of them, so max() is converted one-sidedly.
+/// The results of max() are submitted with their bounds [1, 5].
+TEST(SubmBoundsCtxTest, ProductOfMax__submitsFactorBounds) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);           // default boundsbest=0
+  int x = t.Var(-3, 5, INTEGER), y = t.Var(-3, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto mx = MinMax(t, mp::expr::MAX, x, 1.0);
+  auto my = MinMax(t, mp::expr::MAX, y, 1.0);
+  t.Minimize( m.MakeBinary(mp::expr::ADD, m.MakeVariable(x),
+                           m.MakeVariable(y)) );
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL, mx, my), 12) );
+  t.ConvertModel();
+  EXPECT_EQ(2, NumVarsWithBounds(t, 1.0, 5.0))    // before: 0 (free)
+      << DumpVarBounds(t);
+}
+
+/// min(x,-1)^2 >= 5 for integer x in [-5, 5]: the square decreases in
+/// its argument, which is <= -1 by its best-known bound only.
+/// The result of min() is submitted with its bounds [-5, -1].
+TEST(SubmBoundsCtxTest, SquareOfMin__submitsArgumentBounds) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-5, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto mn = MinMax(t, mp::expr::MIN, x, -1.0);
+  auto sq = m.MakeBinary(mp::expr::POW, mn, m.MakeNumericConstant(2.0));
+  t.Minimize( m.MakeVariable(x) );
+  t.Add( t.CmpE(GE, sq, 5) );
+  t.ConvertModel();
+  EXPECT_EQ(1, NumVarsWithBounds(t, -5.0, -1.0))   // before: 0 (free)
+      << DumpVarBounds(t);
+}
+
+/// Mixed context: x^2 == 4 for x = max(...) needs both sides of max(),
+/// so no bound is required, and with boundsbest=0 none is submitted.
+TEST(SubmBoundsCtxTest, MixedContext__noBoundRequired) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-3, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto mx = MinMax(t, mp::expr::MAX, x, 1.0);
+  auto sq = m.MakeBinary(mp::expr::POW, mx, m.MakeNumericConstant(2.0));
+  t.Minimize( m.MakeVariable(x) );
+  t.Add( t.CmpE(EQ, sq, 4) );
+  t.ConvertModel();
+  EXPECT_EQ(0, NumVarsWithBounds(t, 1.0, 5.0)) << DumpVarBounds(t);
 }
 
 
