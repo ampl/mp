@@ -231,6 +231,10 @@ void CpsatBackend::OpenSolver() {
   // a thread_local, which is empty where Windows runs signal handlers,
   // and the process aborts.
   data()->params.set_catch_sigint_signal(false);
+  // CP-SAT's default absolute gap 1e-4 does not matter for an integer
+  // objective, but stops a fractional one (e.g., coefficients 1e-6)
+  // early, reported as optimal: default 0 (mip:gapabs, params override)
+  data()->params.set_absolute_gap_limit(0.0);
 }
 
 void CpsatBackend::CloseSolver() {
@@ -518,11 +522,6 @@ void CpsatBackend::FinishOptionParsing() {
   d->params.set_log_search_progress(
         toStdout || !storedOptions_.logFile_.empty());
   d->params.set_log_to_stdout(toStdout);
-  // CP-SAT's default absolute gap 1e-4 does not matter for an integer
-  // objective, but stops a fractional one (e.g., coefficients 1e-6)
-  // early, reported as optimal: default 0 unless mip:gapabs is set
-  if (!d->params.has_absolute_gap_limit())
-    d->params.set_absolute_gap_limit(0.0);
   if (!storedOptions_.params_.empty()) {
     if (!google::protobuf::TextFormat::MergeFromString(
           storedOptions_.params_, &d->params))
