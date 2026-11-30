@@ -461,9 +461,17 @@ public:
     if (0.0==coef)
       return;
     const auto ctx12 = (coef>0.0) ? +ctx : -ctx;
-    MPD( PropagateResultOfInitExpr(x, FactorContext(y, ctx12)) );
+    PropagateResult2Factor(x, y, ctx12);
     if (x!=y)
-      MPD( PropagateResultOfInitExpr(y, FactorContext(x, ctx12)) );
+      PropagateResult2Factor(y, x, ctx12);
+  }
+
+  /// Propagate context \a ctx of a product into its factor \a x.
+  /// A factor without an expression needs no context: then the
+  /// partner's bounds are not required either (IfLbForCtx()).
+  void PropagateResult2Factor(int x, int partner, Context ctx) {
+    if (MPCD( HasActiveOrInactiveInitExpression(x) ))
+      MPD( PropagateResultOfInitExpr(x, FactorContext(partner, ctx)) );
   }
 
   /// Context of a factor in a product with context \a ctx,

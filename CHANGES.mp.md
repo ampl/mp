@@ -129,6 +129,10 @@ Summary of recent updates to the AMPL MP Library
   converted for. The same error also occurred, already before 20261029,
   with such odd powers on solvers that accept quadratic constraints
   (CPLEX, COPT), and with `x^(abs(u) - 3)` for `x >= 1`.
+  A factor of a product whose other factor keeps its sign is now
+  converted for one direction only, also in models that worked before;
+  options *cvt:pre:ctx:<type>=0*, for example *cvt:pre:ctx:quadfn=0*
+  for quadratic expressions, restore the two-sided conversion.
 - Starting points for continuous models (no unfixed integer variables,
   also after reformulation), and for solvers without MIP starts: incoming
   primal values (for example, from `let x := ...` or `var x := ...`)
