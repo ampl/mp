@@ -3,6 +3,11 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix: with solvers that receive nonlinear expressions (for example,
+  SCIP), an expression used both in the objective and in a constraint,
+  such as `x*abs(x)` maximized and bounded above, was passed for the
+  objective's direction only: a point violating the constraint could be
+  returned as optimal.
 - Numeric decisions of the converter stay exact by default, as before:
   they use the numbers that AMPL writes to the NL file, without any
   tolerance. (AMPL writes `(x + 1)/3` as `0.333..*x + 0.333..`, so a

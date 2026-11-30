@@ -1070,5 +1070,11 @@
     "options": { "mp_options": "acc:quadge=0" },
     "comment": "As above; CPLEX does not accept powers",
     "objective": -2
+  },
+  {
+    "name" : "nlcon_shared_obj_expr_01",
+    "tags" : ["continuous", "quadraticnonconvex"],
+    "comment": "The same product in the maximized objective and in a constraint bounded above: passed as an expression, it needs both directions (before: 0 at a violating point on SCIP)",
+    "objective" : -0.97
   }
 ]

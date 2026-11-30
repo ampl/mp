@@ -537,12 +537,15 @@ protected:
     if (exprTerm.GetArguments().is_variable()) {
       exprResVar = exprTerm.GetArguments().get_representing_variable();
     } else if ( !exprTerm.GetArguments().empty() ) {  // has more terms, or coef != 1.0
-      exprTerm.AddContext(                            // Context is compulsory
-          rng.lb() > MPCD( PracticallyMinusInf() )    // Should not need to propagate
-          ? (rng.ub() < MPCD( PracticallyInf() )
-                ? Context::CTX_MIX : Context::CTX_POS)
-              : Context::CTX_NEG);
+      const auto ctx = NLConBodyContext(rng);
+      exprTerm.AddContext(ctx);                       // Context is compulsory
       exprResVar = MPD( AssignResultVar2Args(std::move(exprTerm)) );
+      // The map can return an identical stored item (e.g., from
+      // the objective), dropping the temporary's context:
+      // add it to the stored item, so that it is explicified
+      // in both directions where needed.
+      if (MPCD( HasInitExpression(exprResVar) ))
+        MPD( AddInitExprContext_NoProp(exprResVar, ctx) );
     }
     MPD( CheckInitExpressionAcceptance(exprResVar) );
     bool need_nlc {false};
@@ -584,6 +587,16 @@ protected:
       return true;
     }
     return false;
+  }
+
+  /// Context of an NLConstraint's expression body.
+  /// Arguments have already been converted at this stage,
+  /// so the context is not propagated further down.
+  Context NLConBodyContext(const AlgConRange& rng) const {
+    if (rng.lb() > MPCD( PracticallyMinusInf() ))
+      return rng.ub() < MPCD( PracticallyInf() )
+          ? Context::CTX_MIX : Context::CTX_POS;
+    return Context::CTX_NEG;
   }
 
   /// Convert (if needed) an objective to NLObjective.
@@ -669,6 +682,8 @@ protected:
             = MPD( AssignResult2Args__FullExpression(   // Constant as expression
                 std::move(exprTerm)) );
         assert( MPCD( HasActiveOrInactiveInitExpression(exprResVar) ) );
+        // As in ConvertToNLCon(): the map can return a stored item
+        MPD( AddInitExprContext_NoProp(exprResVar, Context::CTX_MIX) );
       }
     MPD( CheckInitExpressionAcceptance(exprResVar) );
     bool need_nlcc {false};
