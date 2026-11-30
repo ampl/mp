@@ -374,5 +374,21 @@
       "x": 1,
       "solve_result_num": 0
     }
+  },
+  {
+    "name" : "prod_squares_shared_pow_01",
+    "tags" : ["continuous", "quadraticnonconvex"],
+    "comment": "x*y and a one-sided x^2 <= 8, solved natively",
+    "objective" : 3.333333
+  },
+  {
+    "name" : "prod_squares_shared_pow_01 linearized",
+    "files" : ["prod_squares_shared_pow_01.mod"],
+    "tags" : ["continuous"],
+    "comment": "x*y linearized by squares shares x^2 with the one-sided x^2 <= 8, which must then be approximated in both directions (before: 4.344 at a violating point on HiGHS, and on COPT with cvt:quadcon=0). Piecewise-linear squares: absolute tolerance",
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "values": {
+      "if abs(_obj[1]-3.333333)<=0.05 then 1 else 0": 1
+    }
   }
 ]

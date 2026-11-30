@@ -113,10 +113,38 @@ LinTerms ProductByBinaryExpansion(
   return result;
 }
 
-/// c*x*y -> 0.5*c((x+y)^2-x^2-y^2):
-/// the squares are piecewise-linearly approximated by MIP solvers
+/// v^2 with context \a ctx, a part of a product's linearization.
+/// The context is not propagated into v: the squares only compute
+/// the product of the variables, and the factors already have the
+/// contexts that the product gave them (PropagateResult2Product()).
+/// The map can return a square stored before, e.g., the user's x^2
+/// bounded from above. If that one is already converted for another
+/// direction (piecewise-linearly), its context cannot be widened:
+/// then square a copy of \a v.
 template <class MC>
-LinTerms ProductBySquares(MC& mc, double c, int x, int y) {
+int SquareWithCtx(MC& mc, int v, Context ctx) {
+  PowConstExpConstraint sq{ VarArray1{v}, {2.0} };
+  int r = mc.AssignResultVar2Args(PowConstExpConstraint(sq));
+  if (!mc.HasActiveOrInactiveInitExpression(r))   // e.g., fixed
+    return r;
+  if (!mc.IsBridgingToBeConsidered(mc.GetInitExpression(r))
+      && !ctx.IsSubsetOf(mc.GetInitExprContext(r))) {
+    const int v1 = int( mc.AddVar(mc.lb(v), mc.ub(v), mc.var_type(v)) );
+    mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {v1, v} }, {0.0} ) );
+    r = mc.AssignResultVar2Args(
+          PowConstExpConstraint{ VarArray1{v1}, {2.0} });
+  }
+  mc.AddInitExprContext_NoProp(r, ctx);
+  return r;
+}
+
+/// c*x*y -> 0.5*c((x+y)^2-x^2-y^2):
+/// the squares are piecewise-linearly approximated by MIP solvers.
+/// Each square gets the context of its term in an expression
+/// with context \a ctx (SquareWithCtx()).
+/// @param ctx: context of the term c*x*y
+template <class MC>
+LinTerms ProductBySquares(MC& mc, double c, int x, int y, Context ctx) {
   LinTerms lt;
   auto x_plus_y = mc.AssignResultVar2Args(
         LinearFunctionalConstraint{{  // = x+y
@@ -124,9 +152,8 @@ LinTerms ProductBySquares(MC& mc, double c, int x, int y) {
   for (auto v_coef: { std::make_pair(x_plus_y, 0.5*c),
                       std::make_pair(x, -0.5*c),
                       std::make_pair(y, -0.5*c) }) {
-    auto v_pow2 = mc.AssignResultVar2Args(
-          PowConstExpConstraint{  // no context as of now
-                          VarArray1{v_coef.first}, {2.0} } );
+    auto v_pow2 = SquareWithCtx(mc, v_coef.first,
+          TermContext(v_coef.second, ctx));
     lt.add_term(v_coef.second, v_pow2);
   }
   return lt;
@@ -209,7 +236,7 @@ protected:
     if (GetMC().UserAcceptsAndRecommends((MulConstraint*)nullptr)
         || FactorToExpand(GetMC(), x, y) >= 0)
       return ProductAsMul(c, x, y, ctx);         // see MulConverter_MIP
-    return ProductBySquares(GetMC(), c, x, y);
+    return ProductBySquares(GetMC(), c, x, y, ctx);
   }
 
   /// c*x*y -> c*r, r = x*y, for solvers taking products natively
@@ -292,7 +319,7 @@ public:
       const int e = FactorToExpand(GetMC(), x, y);
       lt = e >= 0
           ? ProductByBinaryExpansion(GetMC(), 1.0, e==x ? y : x, e, ctx)
-          : ProductBySquares(GetMC(), 1.0, x, y);
+          : ProductBySquares(GetMC(), 1.0, x, y, ctx);
     }
     lt.add_term(-1.0, mc.GetResultVar());        // r = lt
     GetMC().AddConstraint( LinConEQ( std::move(lt), {0.0} ) );

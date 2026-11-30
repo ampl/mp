@@ -3,6 +3,11 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix: when a product of continuous variables `x*y` was linearized
+  through squares (HiGHS, or *cvt:quadcon=0*, or *acc:quad...=0*),
+  a square also used in a constraint of one direction, such as
+  `x^2 <= 8`, was approximated for that direction only: a point
+  violating the model could be returned as optimal.
 - Fix: with solvers that receive nonlinear expressions (for example,
   SCIP), an expression used both in the objective and in a constraint,
   such as `x*abs(x)` maximized and bounded above, was passed for the
