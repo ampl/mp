@@ -591,10 +591,10 @@
   {
     "name" : "test_ineq_unify_02",
     "options": {
-      "mp_options": "debug=1"
+      "mp_options": "debug=1 cvt:pre:cmptol=1e-6"
     },
     "tags" : ["logical", "linear", "continuous"],
-    "comment": "Comparisons of continuous expressions cvt:mip:eps/k away from a bound are not rewritten as equalities to the bound (only within cvt:pre:feastol)",
+    "comment": "Counters with cvt:pre:cmptol=1e-6: comparisons of continuous expressions cvt:mip:eps/k away from a bound are not rewritten as equalities to the bound (only within the tolerance)",
     "objective": -44,
     "values": {
       "Initial.flat0__count": 0,
@@ -668,9 +668,10 @@
   },
   {
     "name" : "test_ctx2bndeq_01 ctx2bndeq=0",
+    "comment": "Counters with cvt:pre:cmptol=1e-6: x - 3*z >= 19 - 1e-10 at its upper bound 19 becomes x - 3*z == 19 (by default, exact, it stays an inequality)",
     "tags" : ["logical", "linear", "continuous"],
     "options": {
-      "mp_options": "ctx2bndeq=0 debug=1 acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0" },
+      "mp_options": "ctx2bndeq=0 debug=1 cvt:pre:cmptol=1e-6 acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0" },
     "objective": -18,
     "values": {
       "Initial.flat1__U__indeq": 8,
@@ -694,9 +695,10 @@
   },
   {
     "name" : "test_ctx2bndeq_01",
+    "comment": "Counters with cvt:pre:cmptol=1e-6: x - 3*z >= 19 - 1e-10 at its upper bound 19 becomes x - 3*z == 19 (by default, exact, it stays an inequality)",
     "tags" : ["logical", "linear", "continuous"],
     "options": {
-      "mp_options": "debug=1 acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0" },
+      "mp_options": "debug=1 cvt:pre:cmptol=1e-6 acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0" },
     "objective": -18,
     "values": {
       "Initial.flat1__U__indeq": 8,
@@ -1484,18 +1486,18 @@
     "name" : "roundint_bnd_02",
     "tags" : ["logical", "integer"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "scip", "copt", "mosek", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "scip_mp2nl", "copt_mp2nl", "mosek_mp2nl"],
-    "comment": "Rounded large integer bound used as big-M of an implication (cvt:pre:roundintbnd)",
+    "comment": "Default: a computed large integer bound (168000006.99999997, not rounded) used as big-M of an implication",
     "options": { "presolve": 0 },
     "objective" : 168000007,
     "values": { "x - 168000000": 7 }
   },
   {
-    "name" : "roundint_bnd_02 roundintbnd=-1",
+    "name" : "roundint_bnd_02 ulps=16",
     "files" : ["roundint_bnd_02.mod"],
     "tags" : ["logical", "integer"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "scip", "copt", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "scip_mp2nl", "copt_mp2nl"],
-    "comment": "No rounding of integer bounds (cvt:pre:roundintbnd=-1)",
-    "options": { "presolve": 0, "mp_options": "cvt:pre:roundintbnd=-1" },
+    "comment": "With the floating-point margin the bound rounds to 168000007, not down",
+    "options": { "presolve": 0, "mp_options": "cvt:pre:ulps=16" },
     "objective" : 168000007,
     "values": { "x - 168000000": 7 }
   },
@@ -1529,7 +1531,7 @@
     "name" : "roundint_bnd_03",
     "tags" : ["logical", "integer"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "scip", "copt", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "scip_mp2nl", "copt_mp2nl"],
-    "comment": "A fractional data bound of a large integer variable is not rounded to the nearest integer (cvt:pre:roundintbnd): infeasible",
+    "comment": "A fractional data bound of a large integer variable is not rounded to the nearest integer (not even with cvt:pre:ulps or cvt:pre:inteps): infeasible",
     "options": { "presolve": 0 },
     "values": { "solve_result": "infeasible" }
   },
@@ -1537,8 +1539,20 @@
     "name" : "roundint_bnd_04",
     "tags" : ["logical", "integer"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "copt", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "copt_mp2nl"],
-    "comment": "A computed bound 2000000000.0000002 of an integer variable rounds to 2000000000 (cvt:pre:roundintbnd); SCIP accepts x = 2e9-50 within its relative feasibility tolerance",
+    "comment": "Default (exact, as in release 20261029): the bound 1400000000/0.7 is computed as 2000000000.0000002, and x == 2000000000 is decided false (known limit with AMPL presolve off; AMPL presolve, on by default, rounds that bound itself)",
     "options": { "presolve": 0 },
+    "objective" : 10,
+    "values": { "y": 1 }
+  },
+  {
+    "name" : "roundint_bnd_04 ulps=16",
+    "files" : ["roundint_bnd_04.mod"],
+    "tags" : ["logical", "integer"],
+    "solvers": ["gurobi", "xpress", "cplex", "highs", "copt", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "copt_mp2nl"],
+    "comment": "With the floating-point margin, the computed bound 2000000000.0000002 of an integer variable rounds to 2000000000; SCIP accepts x = 2e9-50 within its relative feasibility tolerance",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : 0,
     "values": { "x - 2000000000": 0, "y": 0 }
   },
@@ -1567,7 +1581,18 @@
     "name" : "cmp_bound_fp_01",
     "tags" : ["logical", "integer"],
     "solvers_exclude" : ["cpsat"],
-    "comment": "(x+1)/3 >= 2 is not decided false from the computed bound 1.9999999999999998",
+    "comment": "Default (exact, as in release 20261029): (x+1)/3 >= 2 is decided false at x = 5 from the computed bound 1.9999999999999998 of AMPL's 0.333..*x + 0.333.. (AMPL then reports a violation); warning ulps_decision; write x + 1 >= 6, see cmp_int_coef_01",
+    "objective" : -10,
+    "values": { "x": 5, "y": 0, "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1 }
+  },
+  {
+    "name" : "cmp_bound_fp_01 ulps=16",
+    "files" : ["cmp_bound_fp_01.mod"],
+    "tags" : ["logical", "integer"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin, (x+1)/3 >= 2 is not decided false from the computed bound 1.9999999999999998",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -8,
     "values": { "x": 4, "y": 0 }
   },
@@ -1575,7 +1600,18 @@
     "name" : "cmp_bound_fp_02",
     "tags" : ["logical", "integer"],
     "solvers_exclude" : ["cpsat"],
-    "comment": "As cmp_bound_fp_01 with (x+1)/3 == 2",
+    "comment": "Default (exact, as in release 20261029): (x+1)/3 == 2 is decided false at x = 5 from the computed bound 1.9999999999999998 of AMPL's 0.333..*x + 0.333.. (AMPL then reports a violation); warning ulps_decision; write x + 1 == 6",
+    "objective" : -10,
+    "values": { "x": 5, "y": 0, "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1 }
+  },
+  {
+    "name" : "cmp_bound_fp_02 ulps=16",
+    "files" : ["cmp_bound_fp_02.mod"],
+    "tags" : ["logical", "integer"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin, (x+1)/3 == 2 is not decided false from the computed bound 1.9999999999999998",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -8,
     "values": { "x": 4, "y": 0 }
   },
@@ -1622,12 +1658,12 @@
     "values": { "x": 5e-5, "y": 0 }
   },
   {
-    "name" : "cmp_tol_le_cont_01 feastol=0",
+    "name" : "cmp_tol_le_cont_01 cmptol=1e-6",
     "files" : ["cmp_tol_le_cont_01.mod"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_le_cont_01 with exact comparison decisions",
-    "options": { "mp_options": "cvt:pre:feastol=0",
-                 "mp2nl_options": "solver_options='cvt:pre:feastol=0'" },
+    "comment": "As cmp_tol_le_cont_01 with a comparison tolerance",
+    "options": { "mp_options": "cvt:pre:cmptol=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:cmptol=1e-6'" },
     "objective" : 0.5
   },
   {
@@ -1647,67 +1683,66 @@
   {
     "name" : "cmp_tol_int_rhs_01",
     "tags" : ["logical", "integer"],
-    "comment": "x <= 0.3/0.1 for integer x allows x = 3 (cvt:pre:inteps)",
-    "objective" : 3,
+    "comment": "Default (exact, as AMPL evaluates it): x <= 0.3/0.1 = 2.9999999999999996 for integer x is x <= 2",
+    "objective" : 2,
     "values": { "y": 0 }
   },
   {
-    "name" : "cmp_tol_int_rhs_01 exact",
+    "name" : "cmp_tol_int_rhs_01 inteps=1e-6",
     "files" : ["cmp_tol_int_rhs_01.mod"],
     "tags" : ["logical", "integer"],
-    "comment": "As cmp_tol_int_rhs_01 with exact integrality: x <= 2",
-    "options": { "mp_options": "cvt:pre:inteps=-1 cvt:pre:ulps=0",
-                 "mp2nl_options": "solver_options='cvt:pre:inteps=-1 cvt:pre:ulps=0'" },
-    "objective" : 2
+    "comment": "As cmp_tol_int_rhs_01 with an integrality tolerance: x <= 3",
+    "options": { "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : 3
   },
   {
     "name" : "cmp_tol_int_rhs_02",
     "tags" : ["logical", "integer"],
-    "comment": "x <= 3 - 1e-7 for integer x in a disjunction allows x = 3, as the row does (AMPL presolve off: it would round the bound itself)",
+    "comment": "Default (exact): x <= 3 - 1e-7 for integer x in a disjunction is x <= 2, as AMPL evaluates it (a row x <= 3 - 1e-7 would allow x = 3 within the solver's tolerance)",
     "options": { "presolve": 0 },
-    "objective" : 3
+    "objective" : 2
   },
   {
-    "name" : "cmp_tol_int_rhs_02 exact",
+    "name" : "cmp_tol_int_rhs_02 inteps=1e-6",
     "files" : ["cmp_tol_int_rhs_02.mod"],
     "tags" : ["logical", "integer"],
-    "comment": "As cmp_tol_int_rhs_02 with exact integrality: x <= 2",
+    "comment": "As cmp_tol_int_rhs_02 with an integrality tolerance: x <= 3, as the row does (AMPL presolve off: it would round the bound itself)",
     "options": { "presolve": 0,
-                 "mp_options": "cvt:pre:inteps=-1 cvt:pre:ulps=0",
-                 "mp2nl_options": "solver_options='cvt:pre:inteps=-1 cvt:pre:ulps=0'" },
-    "objective" : 2
+                 "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : 3
   },
   {
     "name" : "cmp_tol_int_eq_01",
     "tags" : ["logical", "integer"],
-    "comment": "x == 0.3/0.1 holds at integer x = 3 (cvt:pre:inteps)",
-    "objective" : -3,
-    "values": { "x": 3, "y": 0 }
+    "comment": "Default (exact, as AMPL evaluates it): x == 0.3/0.1 is false for integer x",
+    "objective" : 5,
+    "values": { "y": 1 }
   },
   {
-    "name" : "cmp_tol_int_eq_01 exact",
+    "name" : "cmp_tol_int_eq_01 inteps=1e-6",
     "files" : ["cmp_tol_int_eq_01.mod"],
     "tags" : ["logical", "integer"],
-    "comment": "As cmp_tol_int_eq_01 with exact integrality: the equality is false",
-    "options": { "mp_options": "cvt:pre:inteps=-1 cvt:pre:ulps=0",
-                 "mp2nl_options": "solver_options='cvt:pre:inteps=-1 cvt:pre:ulps=0'" },
-    "objective" : 5
+    "comment": "As cmp_tol_int_eq_01 with an integrality tolerance: x == 0.3/0.1 holds at x = 3",
+    "options": { "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : -3
   },
   {
     "name" : "cmp_tol_numberof_01",
     "tags" : ["logical", "integer"],
-    "comment": "numberof 0.3/0.1 in (...) counts integer variables at 3 (cvt:pre:inteps)",
-    "objective" : 6
+    "comment": "Default (exact, as AMPL evaluates it): numberof 0.3/0.1 in (...) counts no integer variable, infeasible (CP-SAT likewise)",
+    "values": { "solve_result": "infeasible" }
   },
   {
-    "name" : "cmp_tol_numberof_01 exact",
+    "name" : "cmp_tol_numberof_01 inteps=1e-6",
     "files" : ["cmp_tol_numberof_01.mod"],
-    "solvers" : ["highs", "gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
     "tags" : ["logical", "integer"],
-    "comment": "As cmp_tol_numberof_01 with exact integrality: infeasible (CP-SAT keeps its own integrality rule for values, 1e-9)",
-    "options": { "mp_options": "cvt:pre:inteps=-1 cvt:pre:ulps=0",
-                 "mp2nl_options": "solver_options='cvt:pre:inteps=-1 cvt:pre:ulps=0'" },
-    "values": { "solve_result": "infeasible" }
+    "comment": "As cmp_tol_numberof_01 with an integrality tolerance: counts integer variables at 3",
+    "options": { "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : 6
   },
   {
     "name" : "cmp_tol_int_lt_01 ineqrhs=0",
@@ -1730,30 +1765,42 @@
     "name" : "cmp_tol_eq_scaled_01",
     "solvers" : ["highs", "gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
     "tags" : ["logical", "integer"],
-    "comment": "1e-3*x == 1e-3*(3+1e-7) at the root fixes integer x at 3 (cvt:pre:inteps), no contradictory bounds (AMPL presolve off: it would round the bound itself)",
-    "options": { "presolve": 0 },
+    "comment": "With cvt:pre:inteps, 1e-3*x == 1e-3*(3+1e-7) at the root fixes integer x at 3, no contradictory bounds (AMPL presolve off: it would round the bound itself). By default the result depends on the solver's tolerance (AMPL: infeasible)",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
     "objective" : 3
   },
   {
     "name" : "cmp_tol_decide_01",
     "tags" : ["logical", "continuous"],
-    "comment": "x >= 4 at x <= 3.9999995 is not decided false within cvt:pre:feastol",
-    "objective" : 10
+    "comment": "Default (exact, as AMPL evaluates it): x >= 4 at x <= 3.9999995 is false",
+    "objective" : 0
   },
   {
-    "name" : "cmp_tol_decide_01 feastol=0",
+    "name" : "cmp_tol_decide_01 cmptol=1e-6",
     "files" : ["cmp_tol_decide_01.mod"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_decide_01 with exact decisions: x >= 4 is false",
-    "options": { "mp_options": "cvt:pre:feastol=0",
-                 "mp2nl_options": "solver_options='cvt:pre:feastol=0'" },
-    "objective" : 0
+    "comment": "As cmp_tol_decide_01 with a comparison tolerance: x >= 4 at x <= 3.9999995 is not decided false",
+    "options": { "mp_options": "cvt:pre:cmptol=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:cmptol=1e-6'" },
+    "objective" : 10
   },
   {
     "name" : "cmp_tol_bin_eq_01",
     "solvers" : ["highs", "gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
     "tags" : ["logical", "integer"],
-    "comment": "0.3*b == 0.1*3 holds at b = 1: the rhs differs from the bound 0.3 only by rounding error",
+    "comment": "Default (exact, as AMPL evaluates it): 0.3*b == 0.1*3 (0.30000000000000004) is false at b = 1",
+    "objective" : 1
+  },
+  {
+    "name" : "cmp_tol_bin_eq_01 ulps=16",
+    "files" : ["cmp_tol_bin_eq_01.mod"],
+    "solvers" : ["highs", "gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
+    "tags" : ["logical", "integer"],
+    "comment": "With the floating-point margin, 0.3*b == 0.1*3 holds at b = 1: the rhs differs from the bound 0.3 only by rounding error",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : 2
   },
   {
@@ -1820,13 +1867,13 @@
     "objective" : 0
   },
   {
-    "name" : "cmp_tol_strict_true_01 feastol=0",
+    "name" : "cmp_tol_strict_true_01 tolerances",
     "files" : ["cmp_tol_strict_true_01.mod"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_strict_true_01 with exact decisions",
+    "comment": "As cmp_tol_strict_true_01 with the comparison tolerance and the floating-point margin",
     "options": { "presolve": 0,
-                 "mp_options": "cvt:pre:feastol=0",
-                 "mp2nl_options": "solver_options='cvt:pre:feastol=0'" },
+                 "mp_options": "cvt:pre:cmptol=1e-6 cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:cmptol=1e-6 cvt:pre:ulps=16'" },
     "objective" : 0
   },
   {
@@ -1837,13 +1884,13 @@
     "objective" : 0
   },
   {
-    "name" : "cmp_tol_eq_feastol_01 feastol=0",
+    "name" : "cmp_tol_eq_feastol_01 tolerances",
     "files" : ["cmp_tol_eq_feastol_01.mod"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_eq_feastol_01 with exact decisions",
+    "comment": "As cmp_tol_eq_feastol_01 with the comparison tolerance and the floating-point margin",
     "options": { "presolve": 0,
-                 "mp_options": "cvt:pre:feastol=0",
-                 "mp2nl_options": "solver_options='cvt:pre:feastol=0'" },
+                 "mp_options": "cvt:pre:cmptol=1e-6 cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:cmptol=1e-6 cvt:pre:ulps=16'" },
     "objective" : 0
   },
   {
@@ -1855,14 +1902,14 @@
     "objective" : 3
   },
   {
-    "name" : "cmp_tol_big_bnd_01 ulps=0",
+    "name" : "cmp_tol_big_bnd_01 ulps=16",
     "files" : ["cmp_tol_big_bnd_01.mod"],
     "solvers" : ["gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_big_bnd_01 without the floating-point margin",
+    "comment": "As cmp_tol_big_bnd_01 with the floating-point margin",
     "options": { "presolve": 0,
-                 "mp_options": "cvt:pre:ulps=0",
-                 "mp2nl_options": "solver_options='cvt:pre:ulps=0'" },
+                 "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : 3
   },
   {
@@ -1890,10 +1937,10 @@
     "name" : "cmp_tol_strict_eps_01",
     "solvers" : ["highs", "gurobi", "scip", "cplex", "copt", "xpress", "mosek"],
     "tags" : ["logical", "continuous"],
-    "comment": "A strict comparison whose expression range is below cvt:mip:eps: infeasible encoding, warning strict_cmp_eps",
+    "comment": "A strict comparison whose expression range is below cvt:mip:eps: its gap is clipped to the bound, it holds at x = 0 only (as in release 20261029), warning strict_cmp_eps",
     "options": { "presolve": 0 },
-    "values": { "solve_result": "infeasible",
-                "if match(solve_message, 'cvt:mip:eps') > 0 then 1": 1 }
+    "objective" : 0,
+    "values": { "if match(solve_message, 'cvt:mip:eps') > 0 then 1": 1 }
   },
   {
     "name" : "cmp_tol_strict_eps_01 eps=1e-7",
@@ -1909,20 +1956,20 @@
   {
     "name" : "cmp_tol_strict_false_01",
     "tags" : ["logical", "integer"],
-    "comment": "x < 1e-7 for integer x is false within cvt:pre:inteps: infeasible, with the warning strict_cmp_tol",
+    "comment": "Default (exact): x < 1e-7 for integer x is x <= 0, x = 0",
     "options": { "presolve": 0 },
-    "values": { "solve_result": "infeasible",
-                "if match(solve_message, 'strict comparison') > 0 then 1": 1 }
+    "objective" : 0
   },
   {
-    "name" : "cmp_tol_strict_false_01 inteps=-1",
+    "name" : "cmp_tol_strict_false_01 inteps=1e-6",
     "files" : ["cmp_tol_strict_false_01.mod"],
     "tags" : ["logical", "integer"],
-    "comment": "As cmp_tol_strict_false_01 with exact integrality: x = 0",
+    "comment": "As cmp_tol_strict_false_01 with an integrality tolerance: x < 1e-7 is false within it, infeasible, with the warning strict_cmp_tol",
     "options": { "presolve": 0,
-                 "mp_options": "cvt:pre:inteps=-1",
-                 "mp2nl_options": "solver_options='cvt:pre:inteps=-1'" },
-    "objective" : 0
+                 "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "values": { "solve_result": "infeasible",
+                "if match(solve_message, 'strict comparison') > 0 then 1": 1 }
   },
   {
     "name" : "alldiff_dom_01",
@@ -1961,7 +2008,7 @@
   {
     "name" : "cmp_tol_big_rhs_le_01",
     "tags" : ["logical", "continuous"],
-    "comment": "x <= U at x <= U = 1e13 is decided true with the floating-point margin of U, which exceeds cvt:pre:feastol (before: left to the solver, b = 0)",
+    "comment": "x <= U at x <= U = 1e13 is decided true, exactly by default and with a floating-point margin above cvt:pre:cmptol (a margin above the tolerance once left it to the solver, b = 0)",
     "options": { "presolve": 0 },
     "objective" : 1
   },
@@ -1990,13 +2037,13 @@
     "values": { "Initial.flat0__condlinge": 0 }
   },
   {
-    "name" : "cmp_tol_far_01 feastol=1e-12",
+    "name" : "cmp_tol_far_01 cmptol=1e-12",
     "files" : ["cmp_tol_far_01.mod"],
     "tags" : ["logical", "continuous"],
-    "comment": "As cmp_tol_far_01 with cvt:pre:feastol below the floating-point margin of 1000: also decided (before: passed to the solver)",
+    "comment": "As cmp_tol_far_01 with cvt:pre:cmptol below the floating-point margin of 1000 (cvt:pre:ulps=16): also decided",
     "options": { "presolve": 0,
-                 "mp_options": "debug=1 cvt:pre:feastol=1e-12",
-                 "mp2nl_options": "solver_options='debug=1 cvt:pre:feastol=1e-12'" },
+                 "mp_options": "debug=1 cvt:pre:cmptol=1e-12 cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='debug=1 cvt:pre:cmptol=1e-12 cvt:pre:ulps=16'" },
     "objective" : 10,
     "values": { "Initial.flat0__condlinge": 0 }
   },
@@ -2050,5 +2097,126 @@
                  "mp_options": "cvt:pre:boundsbest=1",
                  "mp2nl_options": "solver_options='cvt:pre:boundsbest=1'" },
     "values": { "solve_result": "infeasible" }
+  },
+  {
+    "name" : "cmp_tol_int_strict_01",
+    "tags" : ["logical", "integer"],
+    "comment": "x < 3.0000001 for integer x is x <= 3, exactly (default, as in release 20261029)",
+    "objective" : 3,
+    "values": { "x": 3, "y": 0 }
+  },
+  {
+    "name" : "cmp_tol_int_strict_01 inteps=1e-6",
+    "files" : ["cmp_tol_int_strict_01.mod"],
+    "tags" : ["logical", "integer"],
+    "comment": "As cmp_tol_int_strict_01 with an integrality tolerance: 3.0000001 is taken as 3, x < 3 is x <= 2",
+    "options": { "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : 2
+  },
+  {
+    "name" : "cmp_tol_int_ge_01",
+    "tags" : ["logical", "integer"],
+    "comment": "x >= 3.0000001 for integer x is x >= 4, exactly (default)",
+    "objective" : 4,
+    "values": { "x": 4, "y": 0 }
+  },
+  {
+    "name" : "cmp_tol_int_ge_01 inteps=1e-6",
+    "files" : ["cmp_tol_int_ge_01.mod"],
+    "tags" : ["logical", "integer"],
+    "comment": "As cmp_tol_int_ge_01 with an integrality tolerance: the rhs is taken as 3, x = 3",
+    "options": { "mp_options": "cvt:pre:inteps=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:inteps=1e-6'" },
+    "objective" : 3
+  },
+  {
+    "name" : "cmp_tol_decide_02",
+    "tags" : ["logical", "continuous"],
+    "comment": "b <==> x >= 4 at x in [3.9999995, 3.9999999]: false for every x, b = 0 (default, exact)",
+    "objective" : 0
+  },
+  {
+    "name" : "cmp_tol_decide_02 cmptol=1e-6",
+    "files" : ["cmp_tol_decide_02.mod"],
+    "tags" : ["logical", "continuous"],
+    "comment": "As cmp_tol_decide_02 with a comparison tolerance: decided true, b = 1",
+    "options": { "mp_options": "cvt:pre:cmptol=1e-6",
+                 "mp2nl_options": "solver_options='cvt:pre:cmptol=1e-6'" },
+    "objective" : 1
+  },
+  {
+    "name" : "cmp_int_coef_01",
+    "tags" : ["logical", "integer"],
+    "comment": "cmp_bound_fp_01 with integer coefficients (x + 1 >= 6): exact without any tolerance",
+    "objective" : -8,
+    "values": { "x": 4, "y": 0 }
+  },
+  {
+    "name" : "cmp_dec_cont_01",
+    "tags" : ["logical", "continuous"],
+    "comment": "b ==> 0.7*x >= 2.1 at x <= 3: 0.7*3 is 2.0999999999999996 < 2.1, false as in AMPL, b = 0",
+    "objective" : 3,
+    "values": { "b": 0 }
+  },
+  {
+    "name" : "cmp_mid_dec_01",
+    "solvers_exclude" : ["cpsat"],
+    "tags" : ["logical", "integer"],
+    "comment": "b ==> 0.1*x >= 1e7 for integer x <= 1e8: holds at x = 1e8 (0.1*1e8 is 1e7 in doubles)",
+    "objective" : 10,
+    "values": { "b": 1 }
+  },
+  {
+    "name" : "cmp_big_int_eq_01",
+    "solvers_exclude" : ["cplex", "cplex_mp2nl"],
+    "tags" : ["logical", "integer"],
+    "comment": "b <==> x == 2^49 for integer x near 2^49: exact (default)",
+    "options": { "presolve": 0 },
+    "objective" : 10,
+    "values": { "b": 1, "x - 562949953421312": 0 }
+  },
+  {
+    "name" : "cmp_big_int_eq_01 ulps=16",
+    "files" : ["cmp_big_int_eq_01.mod"],
+    "solvers_exclude" : ["cplex", "cplex_mp2nl"],
+    "tags" : ["logical", "integer"],
+    "comment": "As cmp_big_int_eq_01 with the floating-point margin, capped at 0.25 (16 ulp of 2^49 are 2)",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
+    "objective" : 10,
+    "values": { "b": 1, "x - 562949953421312": 0 }
+  },
+  {
+    "name" : "cmp_big_cont_ge_01",
+    "tags" : ["logical", "continuous"],
+    "comment": "b <==> x >= 1e15 at x in [1e15 - 1, 1e15 + 1]: b = 0 at x = 1e15 - 1 (default, exact)",
+    "objective" : 0
+  },
+  {
+    "name" : "cmp_big_cont_ge_01 ulps=16",
+    "files" : ["cmp_big_cont_ge_01.mod"],
+    "tags" : ["logical", "continuous"],
+    "comment": "As cmp_big_cont_ge_01 with the floating-point margin, capped at 0.25 (16 ulp of 1e15 are 2, which decided x >= 1e15 true)",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
+    "objective" : 0
+  },
+  {
+    "name" : "test_ctx2bndeq_01 default",
+    "files" : ["test_ctx2bndeq_01.mod"],
+    "tags" : ["logical", "linear", "continuous"],
+    "comment": "Default (exact): x - 3*z >= 19 - 1e-10 at its upper bound 19 stays an inequality; same optimum",
+    "options": { "mp_options": "acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0",
+                 "mp2nl_options": "solver_options='acc:condlineq=0 acc:condlinge=0 acc:condlinle=0 acc:condlinlt=0 acc:condlingt=0'" },
+    "objective": -18
+  },
+  {
+    "name" : "test_ineq_unify_02 default",
+    "files" : ["test_ineq_unify_02.mod"],
+    "tags" : ["logical", "linear", "continuous"],
+    "comment": "Default (exact): comparisons at a bound stay inequalities; same optimum",
+    "objective": -44
   }
 ]

@@ -26,18 +26,18 @@
     "name" : "roundint_bnd_01",
     "tags" : ["linear"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "scip", "copt", "mosek", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "scip_mp2nl", "copt_mp2nl", "mosek_mp2nl"],
-    "comment": "Large integer bound 16800000.7/0.1 rounded with a relative tolerance (cvt:pre:roundintbnd); an absolute one gave 168000006 and infeasibility",
+    "comment": "Default: the computed integer bound 16800000.7/0.1 = 168000006.99999997 is passed as computed, the solver accepts 168000007",
     "options": { "presolve": 0 },
     "objective" : 168000007,
     "values": { "x - 168000000": 7 }
   },
   {
-    "name" : "roundint_bnd_01 roundintbnd=-1",
+    "name" : "roundint_bnd_01 roundintbnd=1e-6",
     "files" : ["roundint_bnd_01.mod"],
     "tags" : ["linear"],
     "solvers": ["gurobi", "xpress", "cplex", "highs", "scip", "copt", "mp2nl", "gurobi_mp2nl", "xpress_mp2nl", "cplex_mp2nl", "highs_mp2nl", "scip_mp2nl", "copt_mp2nl"],
-    "comment": "No rounding of integer bounds (cvt:pre:roundintbnd=-1)",
-    "options": { "presolve": 0, "mp_options": "cvt:pre:roundintbnd=-1" },
+    "comment": "With rounding of integer bounds (cvt:pre:roundintbnd, synonym of cvt:pre:inteps): 168000006.99999997 rounds to 168000007, not down",
+    "options": { "presolve": 0, "mp_options": "cvt:pre:roundintbnd=1e-6" },
     "objective" : 168000007,
     "values": { "x - 168000000": 7 }
   },
@@ -237,35 +237,92 @@
   {
     "name" : "round_bnd_fp_01",
     "tags" : ["integer", "int_ops"],
-    "comment": "ceil((-x-1)/3): the argument bound -1.9999999999999998 must not give the result bound -1",
+    "solvers_exclude" : ["cpsat"],
+    "comment": "Default (exact): the exactly rounded result bound -1 is passed as a hard bound and cuts off x = 5 (release 20261029: -2, the bound was not passed); warning ulps_round_bound; integer form -((x + 1) div 3)",
+    "objective" : -1,
+    "values": { "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1 }
+  },
+  {
+    "name" : "round_bnd_fp_01 ulps=16",
+    "files" : ["round_bnd_fp_01.mod"],
+    "tags" : ["integer", "int_ops"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin: ceil((-x-1)/3): the argument bound -1.9999999999999998 must not give the result bound -1",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -2,
     "values": { "x": 5 }
   },
   {
     "name" : "round_bnd_fp_02",
     "tags" : ["integer", "int_ops"],
-    "comment": "floor of an argument exactly 4 at the optimum, computed bound 3.9999999999999996: no false infeasibility",
+    "solvers_exclude" : ["cpsat"],
+    "comment": "Default (exact): infeasible, as in release 20261029; warning ulps_round_bound; integer form in div_int_exact_01",
+    "values": { "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1, "solve_result": "infeasible" }
+  },
+  {
+    "name" : "round_bnd_fp_02 ulps=16",
+    "files" : ["round_bnd_fp_02.mod"],
+    "tags" : ["integer", "int_ops"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin: floor of an argument exactly 4 at the optimum, computed bound 3.9999999999999996: no false infeasibility",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -7,
     "values": { "x2": -2, "x3": 5 }
   },
   {
     "name" : "round_bnd_fp_03",
     "tags" : ["integer", "int_ops"],
-    "comment": "The floor bound of round_bnd_fp_02 inside ceil(min(...)/2)",
+    "solvers_exclude" : ["cpsat"],
+    "comment": "Default (exact): the floor bound 3 is passed as a hard bound, -10 (release 20261029: -11); warning ulps_round_bound",
+    "objective" : -10,
+    "values": { "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1 }
+  },
+  {
+    "name" : "round_bnd_fp_03 ulps=16",
+    "files" : ["round_bnd_fp_03.mod"],
+    "tags" : ["integer", "int_ops"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin: The floor bound of round_bnd_fp_02 inside ceil(min(...)/2)",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -11,
     "values": { "x2": -2, "x3": 5, "t": 2 }
   },
   {
     "name" : "round_bnd_fp_04",
     "tags" : ["integer", "int_ops"],
-    "comment": "div: the quotient bound 3.9999999999999996 must not truncate to 3",
+    "solvers_exclude" : ["cpsat"],
+    "comment": "Default (exact): infeasible, as in release 20261029; warning ulps_round_bound",
+    "values": { "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1, "solve_result": "infeasible" }
+  },
+  {
+    "name" : "round_bnd_fp_04 ulps=16",
+    "files" : ["round_bnd_fp_04.mod"],
+    "tags" : ["integer", "int_ops"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin: div: the quotient bound 3.9999999999999996 must not truncate to 3",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -7,
     "values": { "x2": -2, "x3": 5 }
   },
   {
     "name" : "round_bnd_fp_05",
     "tags" : ["integer", "int_ops"],
-    "comment": "round at a half-integer argument whose computed bound is 3.4999999999999996",
+    "solvers_exclude" : ["cpsat"],
+    "comment": "Default (exact): infeasible, as in release 20261029; warning ulps_round_bound",
+    "values": { "if match(solve_message, 'cvt:pre:ulps') > 0 then 1": 1, "solve_result": "infeasible" }
+  },
+  {
+    "name" : "round_bnd_fp_05 ulps=16",
+    "files" : ["round_bnd_fp_05.mod"],
+    "tags" : ["integer", "int_ops"],
+    "solvers_exclude" : ["cpsat"],
+    "comment": "With the floating-point margin: round at a half-integer argument whose computed bound is 3.4999999999999996",
+    "options": { "mp_options": "cvt:pre:ulps=16",
+                 "mp2nl_options": "solver_options='cvt:pre:ulps=16'" },
     "objective" : -7,
     "values": { "x2": -2, "x3": 5 }
   },
@@ -274,5 +331,12 @@
     "tags" : ["continuous", "int_ops"],
     "comment": "floor(x) at the data bound x <= 3.9999995 is at most 3: result bounds move by rounding errors only",
     "objective" : 3
+  },
+  {
+    "name" : "div_int_exact_01",
+    "tags" : ["integer", "int_ops"],
+    "comment": "round_bnd_fp_02 with integer division (2*x3 - x2) div 3: exact without any tolerance",
+    "objective" : -7,
+    "values": { "x2": -2, "x3": 5 }
   }
 ]

@@ -273,10 +273,13 @@ public:
   /// (lb up, ub down, finite values only): a bound within the
   /// integrality tolerance max(cvt:pre:inteps, cvt:pre:ulps ulp(b))
   /// of an integer is that integer, otherwise it is rounded inwards.
-  /// A computed bound like 16800000.7/0.1 = 168000006.99999997
-  /// (1 ulp off) rounds to 168000007, while a bound 1e9 + 5e-5
+  /// No rounding at all by default (both 0), as in release 20261029 and before: the
+  /// bound is submitted as computed and the solver applies its own
+  /// integrality tolerance. Exact rounding would be wrong for computed
+  /// bounds: 16800000.7/0.1 = 168000006.99999997 (1 ulp off) would
+  /// round down to 168000006 and cut off 168000007. With a margin,
+  /// that bound rounds to 168000007, while a bound 1e9 + 5e-5
   /// or a fractional data bound like 599999999.5 is rounded inwards.
-  /// No rounding with cvt:pre:inteps < 0 and cvt:pre:ulps = 0.
   /// Continuous variables, among them the shared constants
   /// (FlatConverter::MakeFixedVar()), are never rounded.
   double RoundIntBound(int v, double b, bool is_lb) const {
@@ -714,7 +717,7 @@ public:
           if (var_lb_subm_[i] > var_ub_subm_[i])
             continue;     // contradictory bounds: infeasible, keep the type
           if (var::INTEGER == var_type_subm_[i]
-              && !tolerances_.IsNearInteger(v))   // cvt:pre:inteps
+              && !tolerances_.IsNearInteger(v))   // exact by default
             continue;
           var_type_subm_[i] = var::CONTINUOUS;   // avoid MIP classification
         }

@@ -282,12 +282,14 @@ public:
   }
 
   /// Try and fix conditional equality result.
-  /// An integer-valued body is compared with the integer within
-  /// cvt:pre:inteps of the rhs, which is set as the rhs;
-  /// without one, the equality is false.
+  /// An integer-valued body equals only an integer rhs: by default
+  /// (cvt:pre:inteps 0) a fractional rhs makes the equality false,
+  /// exactly as AMPL evaluates it (x == 0.3/0.1 is false for integer
+  /// x); with cvt:pre:inteps > 0, an rhs within it of an integer is
+  /// set to that integer.
   /// Otherwise, the equality is decided only if the body's bounds
   /// lie within, or miss the rhs by more than, the decision margin
-  /// (DecisionMargin()).
+  /// (DecisionMargin(), 0 by default: exact).
   /// @return true if success
   template <class PreprocessInfo, class CondAlgCon>
   bool FixEqualityResult(
@@ -300,9 +302,14 @@ public:
       return true;
     }
     const auto rhs = con.rhs();
-    if (const int res = DecideEqualityByBounds(
+    const int res = DecideEqualityByBounds(
           bndsNType.lb(), bndsNType.ub(), rhs,
-          DecisionMargin(rhs, bndsNType))) {
+          DecisionMargin(rhs, bndsNType));
+    WarnIfDecisionWouldChange(
+        res, bndsNType, rhs, [&](double d2, double) {
+          return DecideEqualityByBounds(
+              bndsNType.lb(), bndsNType.ub(), rhs, d2); });
+    if (res) {
       const double val = res > 0 ? 1.0 : 0.0;   // FIX: TRUE / FALSE
       prepro.narrow_result_bounds(val, val);
       return true;
@@ -324,11 +331,14 @@ public:
   }
 
   /// An equality's rhs within the floating-point margin
-  /// (cvt:pre:ulps ulp of the rhs) of a bound of the body becomes
-  /// that bound: 0.3*b == 0.1*3 (0.30000000000000004) at b <= 1 is
-  /// 0.3*b == 0.3. Otherwise the rhs is out of reach by a rounding
-  /// error, and the reformulation gets a big-M of 5.6e-17.
-  /// Not by cvt:pre:feastol: x == 0.9999995 at x <= 1 stays.
+  /// (cvt:pre:ulps ulp of the rhs; none by default) of a bound of the
+  /// body becomes that bound: with a margin, 0.3*b == 0.1*3
+  /// (0.30000000000000004) at b <= 1 is 0.3*b == 0.3. By default the
+  /// equality stays exact: here it is false for all b in the bounds
+  /// and decided so before (DecideEqualityByBounds()); in general an
+  /// rhs this close to a bound gives a reformulation with a tiny big-M
+  /// (5.6e-17 here).
+  /// Never by a tolerance: x == 0.9999995 at x <= 1 stays.
   template <class AlgCon, class BndNType>
   void SnapEqualityRhsToBound(AlgCon& con, const BndNType& bnt) const {
     const double m = MPCD( tolerances() ).FPMargin(con.rhs());
@@ -340,7 +350,8 @@ public:
   }
 
   /// For an integer-valued body of equality \a con:
-  /// set the rhs to the integer within cvt:pre:inteps of it.
+  /// set the rhs to the integer within cvt:pre:inteps of it
+  /// (by default only an exactly integral rhs qualifies).
   /// @return false if there is none (the equality is false)
   template <class AlgCon>
   bool SnapIntegerEqualityRhs(AlgCon& con) const {
@@ -500,8 +511,13 @@ public:
   }
 
   /// Integer rhs for an integer-valued body (cvt:pre:ineqrhs):
-  /// the integer within cvt:pre:inteps of the rhs,
-  /// otherwise the integer on the side the comparison allows.
+  /// the integer on the side the comparison allows, which is exact
+  /// for integer values (x <= 2.5 is x <= 2, x < 3.0000001 is x < 4,
+  /// i.e., x <= 3), as in release 20261029 and before. With cvt:pre:inteps > 0, an
+  /// rhs within it of an integer becomes that integer first
+  /// (x <= 0.3/0.1 then is x <= 3; by default x <= 2, as AMPL
+  /// evaluates it). The constant itself is never moved by
+  /// cvt:pre:ulps (NumericTolerances::DataIntTol()).
   template <class Body, int kind, class BndNType>
   void PreprocessRoundRHS(
       AlgebraicConstraint< Body, AlgConRhs<kind> >& algc,
@@ -511,7 +527,7 @@ public:
         && var::INTEGER == bnt.get_result_type()
         && std::floor(rhs) != std::ceil(rhs)) {  // rhs not int
       const double k = MPCD( tolerances() ).SnapToInteger(rhs);
-      if (k != rhs)  // within inteps: x <= 0.3/0.1 is x <= 3
+      if (k != rhs)  // within inteps > 0: x <= 0.3/0.1 is x <= 3
         algc.set_rhs( k );
       else if (1==kind)  // algc is >=
         algc.set_rhs( std::ceil(rhs) );
@@ -536,6 +552,9 @@ public:
     if (MPCD( IfPreproIneqResBounds() )) {
       const int res = DecideByBounds<kind>(
             bnt.lb(), bnt.ub(), rhs, d, FPMargin(rhs));
+      WarnIfDecisionWouldChange(
+          res, bnt, rhs, [&](double d2, double m2) {
+            return DecideByBounds<kind>(bnt.lb(), bnt.ub(), rhs, d2, m2); });
       if (res) {
         if (res < 0)
           WarnIfStrictFalseOnlyWithinTol<kind>(bnt, rhs0);
@@ -547,7 +566,35 @@ public:
     return false;
   }
 
+  /// Warn if the decision \a res of a comparison from computed body
+  /// bounds would differ with the margin cvt:pre:ulpsmax (like AMPL's
+  /// presolve_intepsmax): (x+1)/3 >= 2 at x <= 5 is decided false from
+  /// AMPL's 0.333..*x + 0.333.., whose bound is 1.9999999999999998,
+  /// while AMPL evaluates (5+1)/3 >= 2 as true. The decision is kept
+  /// exact. Integer bodies with an integral rhs are exact: no check.
+  /// \a decide(d, m) gives the decision with margins d and m.
+  template <class BndNType, class Decide>
+  void WarnIfDecisionWouldChange(int res, const BndNType& bnt,
+                                 double rhs, Decide decide) {
+    const auto& tol = MPCD( tolerances() );
+    if (!tol.CheckUlpsMax() || MPCD( IfPreproBoundsOnly() )
+        || (var::INTEGER == bnt.get_result_type() && is_integer(rhs)))
+      return;
+    const double m2 = tol.FPMarginMax(rhs);
+    if (decide(std::max(tol.cmp_tol(), m2), m2) != res)
+      MPD( AddWarning("ulps_decision", fmt::format(
+                        "A comparison was decided from computed bounds "
+                        "that miss its right-hand side by a rounding "
+                        "error only, such as (x+1)/3 >= 2 at x <= 5 "
+                        "(AMPL writes 0.333..*x + 0.333..); with "
+                        "cvt:pre:ulps={} it would be left to the solver. "
+                        "Use integer coefficients (x + 1 >= 6) or set "
+                        "cvt:pre:ulps", tol.ulpsmax())) );
+  }
+
   /// Decide the inequality  body (kind) rhs  from body bounds [L, U].
+  /// By default d = m = 0: decided only if exact for all values in
+  /// [L, U], as in release 20261029 and before (AMPL also evaluates exactly).
   /// A non-strict comparison holds up to the decision margin \a d
   /// (body >= c: TRUE if L >= c-d, FALSE if U < c-d).
   /// A strict one is FALSE as the negation of the opposite non-strict
@@ -578,8 +625,9 @@ public:
   }
 
   /// Warn if a strict comparison is decided false only within the
-  /// tolerances (cvt:pre:feastol, cvt:pre:inteps): exactly, with the
-  /// rhs \a rhs0 of the model, it could hold (x < 1e-7 at x >= 0)
+  /// tolerances (cvt:pre:cmptol, cvt:pre:inteps; never by default):
+  /// exactly, with the rhs \a rhs0 of the model, it could hold
+  /// (x < 1e-7 at x >= 0 with cvt:pre:inteps=1e-6)
   template <int kind, class BndNType>
   void WarnIfStrictFalseOnlyWithinTol(const BndNType& bnt, double rhs0) {
     if constexpr (4==kind*kind) {
@@ -589,13 +637,14 @@ public:
       if (DecideByBounds<kind>(bnt.lb(), bnt.ub(), rhs0, m, m) >= 0)
         MPD( AddWarning("strict_cmp_tol",
                         "A strict comparison was decided false because "
-                        "its right-hand side is within cvt:pre:feastol "
+                        "its right-hand side is within cvt:pre:cmptol "
                         "(or, for integer expressions, cvt:pre:inteps) "
                         "of a bound of its expression") );
     }
   }
 
-  /// Margin d = max(cvt:pre:feastol, cvt:pre:ulps ulp(rhs)) by which
+  /// Margin d = max(cvt:pre:cmptol, cvt:pre:ulps ulp(rhs)), 0 by
+  /// default (exact decisions), by which
   /// computed body bounds may cross the rhs of a comparison without
   /// deciding it. Bounds are computed in floating point: (5+1)/3 can
   /// give 1.9999999999999998 < 2 (NumericTolerances::DecisionMargin()).
@@ -606,7 +655,7 @@ public:
 
   /// Decision margin for  body (cmp) rhs  with body bounds \a bnt.
   /// An integer-valued body with an integral rhs has integral bounds
-  /// and no rounding error to absorb: d = cvt:pre:feastol, also at
+  /// and no rounding error to absorb: d = cvt:pre:cmptol, also at
   /// magnitudes where the floating-point margin exceeds it. A margin
   /// of 1 or more (|rhs| from about 2.8e14 at 16 ulp) would decide
   /// x >= c TRUE at x >= c-1. Otherwise DecisionMargin(rhs).
@@ -648,14 +697,20 @@ public:
         return true;             // for convenience
       };
       auto rhs = algc.rhs();     // Is this ok for floats?
-      // Continuous bodies: only within the decision margin d of
-      // a bound; cvt:mip:eps would change the comparison
-      // (x <= 5e-5 at x in [0, 1e-4] is not x == 0, and
-      // not (x > 5e-5) is not x != 1e-4). Strict comparisons within d
-      // of a bound are decided by IfPreprocessDecidable() already.
+      // Continuous bodies: only within the decision margin d of a
+      // bound (exactly at it by default); cvt:mip:eps would change the
+      // comparison (x <= 5e-5 at x in [0, 1e-4] is not x == 0, and
+      // not (x > 5e-5) at x in [0, 8e-5] is not x != 8e-5, which made
+      // models infeasible in release 20261029 and before). Strict comparisons close to
+      // a bound get a gap clipped to the range instead
+      // (StrictOutputRhs()): x < 5e-5 at x >= 0 is true at x = 0.
       // Integer bodies: the step 1 (exact).
       const bool f_cont = var::INTEGER != bnt.get_result_type();
       const auto cmpEps = f_cont ? d : MPCD( ComparisonEps( bnt ) );
+      // Non-strict continuous at d = 0 (default): expr >= ub stays an
+      // inequality (rhs > ub is decided false before); an inclusive
+      // test would make it expr == ub, which a solver can handle worse
+      // at large magnitudes (x/3 >= 1.9e14 as an equality)
       if (1==kind && rhs>bnt.ub()-cmpEps)  // expr >= rhs > ub-eps
         return convert(bnt.ub());               // replace as expr==ub
       if (2==kind && rhs>=bnt.ub()-cmpEps) // expr > rhs >= ub-eps
@@ -672,12 +727,16 @@ public:
         return false;
       if (1==kind && rhs<=bnt.lb()+cmpEps) // expr >= rhs <= lb+eps
         return convert(bnt.lb(), true);         // replace as expr!=lb
-      if (2==kind && rhs<bnt.lb()+cmpEps)  // expr > rhs < lb+eps
+      // Continuous strict: inclusive, so that with d = 0 (default)
+      // expr > lb is expr != lb exactly (not a big-M with the gap)
+      if (2==kind && (rhs<bnt.lb()+cmpEps
+                      || (f_cont && rhs<=bnt.lb()+cmpEps)))
         return convert(bnt.lb(), true);         // replace as expr!=lb
       if (-1==kind && rhs>=bnt.ub()-cmpEps)// expr <= rhs >= ub-eps
         return convert(bnt.ub(), true);
-      if (-2==kind && rhs>bnt.ub()-cmpEps) // expr < rhs > ub-eps
-        return convert(bnt.ub(), true);
+      if (-2==kind && (rhs>bnt.ub()-cmpEps
+                       || (f_cont && rhs>=bnt.ub()-cmpEps)))
+        return convert(bnt.ub(), true);         // expr < ub is expr != ub
     }
     return false;
   }
@@ -1031,9 +1090,34 @@ public:
       prepro.set_result_var(x);
       return;
     }
+    WarnIfRoundingWouldChange(MPCD( lb(x) ), -1, rnd);
+    WarnIfRoundingWouldChange(MPCD( ub(x) ), 1, rnd);
     prepro.narrow_result_bounds( RoundBoundOutward(MPCD( lb(x) ), -1, rnd),
                                  RoundBoundOutward(MPCD( ub(x) ), 1, rnd) );
     prepro.set_result_type( var::INTEGER );
+  }
+
+  /// Warn if the rounded bound rnd(b) of a rounding result would
+  /// change with the margin cvt:pre:ulpsmax (like AMPL's
+  /// presolve_intepsmax): b may then be 1 ulp off an integer that the
+  /// argument reaches, as for floor((2*x - y)/3) with the computed
+  /// bound 3.9999999999999996, and the (hard) result bound can cut off
+  /// a solution that AMPL accepts. The result is kept exact.
+  template <class RoundFn>
+  void WarnIfRoundingWouldChange(double b, int dir, RoundFn rnd) {
+    const auto& tol = MPCD( tolerances() );
+    if (!tol.CheckUlpsMax() || MPCD( IfPreproBoundsOnly() )
+        || !std::isfinite(b) || b == std::floor(b))
+      return;
+    if (rnd(b + dir * tol.FPMarginMax(b)) != RoundBoundOutward(b, dir, rnd))
+      MPD( AddWarning("ulps_round_bound", fmt::format(
+                        "A bound of floor, ceil, round, trunc or div was "
+                        "rounded from a computed argument bound near an "
+                        "integer, such as 3.9999999999999996; with "
+                        "cvt:pre:ulps={} it would differ and keep a "
+                        "solution that AMPL may accept. Use integer "
+                        "operations (div, integer coefficients) or set "
+                        "cvt:pre:ulps", tol.ulpsmax())) );
   }
 
   /// Bound rnd(b) of a monotone rounding function's result,
@@ -1078,6 +1162,8 @@ public:
           u0 = std::max(u0, x1 / y1);
         }
       auto trunc = [](double v) { return std::trunc(v); };
+      WarnIfRoundingWouldChange(l0, -1, trunc);
+      WarnIfRoundingWouldChange(u0, 1, trunc);
       prepro.narrow_result_bounds( RoundBoundOutward(l0, -1, trunc),
                                    RoundBoundOutward(u0, 1, trunc) );
     } else if (IsIntegerValued(y)) {          // |y| >= 1

@@ -368,7 +368,10 @@ void CpsatModelAPI::AddConstraint(const NumberofConstConstraint& nc) {
   auto& b = data()->builder;
 
   const double kd = nc.GetParameters().at(0);
-  if (!IsInteger(kd, BoundTolerance(kd, data()->inteps))) {  // never equal
+  // The counted value is a constant of a logical expression: exact by
+  // default (numberof 0.3/0.1 counts nothing, as AMPL and the MIP
+  // drivers evaluate it), within cvt:pre:inteps if that is positive.
+  if (!IsInteger(kd, std::max(data()->inteps, 0.0))) {  // never equal
     b.AddEquality(Var(nc.GetResultVar()), 0);
     return;
   }

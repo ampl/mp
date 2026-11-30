@@ -3,44 +3,53 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
-- New option *cvt:pre:inteps* (synonyms *pre:inteps*, *roundintbnd*):
-  integrality tolerance, default 1e-6. A value within it of an integer
-  is taken as that integer for bounds of integer variables (otherwise
-  they are rounded inwards), right-hand sides of comparisons of
-  integer-valued expressions, compared constants and *numberof*
-  values, also in logical expressions. Fix: such comparisons could give
-  a wrong optimum, depending on how they were written: `x <= 0.3/0.1`
-  (2.9999999999999996) allowed integer `x = 3` as a constraint, but not
-  inside a disjunction; `x == 0.3/0.1` was false. Negative: exact.
-  Values from 0.5 are rejected.
-- Comparisons inside logical expressions are decided by the converter
-  from the bounds of their expressions with option *cvt:pre:feastol*
-  (absolute, in the units of the expression) and a margin for rounding
-  errors of the compared constant (new option *cvt:pre:ulps*, default
-  16 units in the last place; 0: none), which replaces the tolerance
-  where it is larger (large constants; from about 1e14 it exceeds 1
-  for continuous expressions). A non-strict comparison holds
-  within the tolerance: `x >= 4` with `x <= 3.9999995` is no longer
-  decided false, and `(x + 1)/3 >= 2 ==> y >= 3` at `x <= 5` is no
-  longer decided false by a rounding error (which made the returned
-  solution violate the model). A strict comparison is decided true only
-  if it holds exactly, and false as the negation of the non-strict one:
-  `x < 1e-7` for integer `x >= 0` is false, with a warning.
-  *cvt:pre:feastol=0* gives exact decisions; *cvt:pre:feastol=0
-  cvt:pre:inteps=-1 cvt:pre:ulps=0* the previous results.
-  *cvt:pre:all=0* also disables all rounding and tolerances.
+- Numeric decisions of the converter stay exact by default, as before:
+  they use the numbers that AMPL writes to the NL file, without any
+  tolerance. (AMPL writes `(x + 1)/3` as `0.333..*x + 0.333..`, so a
+  decision can differ from AMPL's own evaluation of `(5 + 1)/3`.)
+  New options make them tolerant, all off (0) by default:
+  *cvt:pre:inteps* (synonyms *pre:inteps*, *cvt:pre:roundintbnd*,
+  *roundintbnd*): integrality
+  tolerance for data near integers, like AMPL's *presolve_inteps*. With
+  a positive value, bounds of integer variables, right-hand sides of
+  comparisons of integer-valued expressions, compared constants and
+  *numberof* values within it of an integer are taken as that integer
+  (`x <= 0.3/0.1`, i.e., 2.9999999999999996, then allows `x = 3`).
+  Values from 0.5 are rejected. By default, round such data in the
+  model. *cvt:pre:cmptol*: absolute tolerance of comparisons in logical
+  expressions decided from the bounds of their expressions (`x >= 4`
+  with `x <= 3.9999995` is then not decided false; a strict comparison
+  is decided false within it). *cvt:pre:ulps*: a margin, in units in
+  the last place, for rounding errors of bounds the converter computes,
+  at most 0.25; with it, bounds of integer variables are also rounded,
+  and an equality's right-hand side within the margin of a bound of its
+  expression is set to that bound. The computed bound of
+  `0.333..*x + 0.333..` at `x <= 5` is 1.9999999999999998; with
+  *cvt:pre:ulps=16*, `(x + 1)/3 >= 2 ==> y >= 3` is not decided false,
+  and `floor((2*x - y)/3)` keeps an attainable bound 4. Writing such
+  expressions with integer coefficients (`x + 1 >= 6`, `div`) avoids the
+  issue. New option *cvt:pre:ulpsmax* (default 16), like AMPL's
+  *presolve_intepsmax*: warnings *ulps_decision* and *ulps_round_bound*
+  when such a decision or bound would change with *cvt:pre:ulps* raised
+  to this value; the results stay exact.
 - Fix: a non-strict comparison of a continuous expression close to its
   bound, for example `x <= 5e-5 or y >= 1` with `x` in `[0, 1e-4]`,
   was replaced by equality to the bound (`x == 0`), which cut off
   solutions or made the model infeasible; and `not (1e-5*x > 5e-5)`
   could make a model infeasible.
-- An equality whose right-hand side differs from a bound of its
-  expression only by rounding error, such as `0.3*b == 0.1*3` for a
-  binary `b`, holds at that bound.
-- A warning (*strict_cmp_eps*) when the gap *cvt:mip:eps* of a strict
-  comparison is not smaller than the range of its expression, so that
-  its strict side can be empty (for example, `1e-6*x < 3e-6` with `x` in
-  `[0, 6]`).
+- With *cvt:pre:ulps* > 0, an equality whose right-hand side differs
+  from a bound of its expression only by rounding error, such as
+  `0.3*b == 0.1*3` for a binary `b`, holds at that bound (by default it
+  is false there, as AMPL evaluates it).
+- The gap *cvt:mip:eps* of a strict comparison of a continuous
+  expression closer to a bound of the expression than the gap is clipped
+  to that bound: `b <==> x < 5e-5` with `x >= 0` holds at `x = 0`, as
+  before, when it was rewritten as `x == 0` (see the fix above). If the
+  bound is closer than the solver's feasibility tolerance, the two sides
+  are not separated within it. A warning (*strict_cmp_eps*) when the gap
+  is not smaller than the range of the expression (for example,
+  `1e-6*x < 3e-6` with `x` in `[0, 6]`, which then holds at `x = 0`
+  only).
 - Fix: with *cvt:pre:ineqrhs=0*, a strict comparison of an integer
   expression with a fractional right-hand side, such as `x < 3.5`,
   excluded `x = 3`.
@@ -56,20 +65,23 @@ Summary of recent updates to the AMPL MP Library
   expressions such as `count` or `max` whose solver value lies on the
   side allowed by their use (for example, a count required to be at
   least 2), and bits 4 and 128 of unary encodings.
-- New option *sol:chk:logtol* (synonym *chk:logtol*), default 1e-5:
-  tolerance of truth values inside logical expressions in the solution
-  check (non-strict comparisons, integrality in `floor`, `ceil`,
-  `round`, *numberof*), separate from *sol:chk:feastol*, which measures
-  violations. 0: exact evaluation, as in AMPL.
+- New option *sol:chk:logtol* (synonym *chk:logtol*), default 1e-6 (the
+  value used before through *sol:chk:feastol*): tolerance of truth values
+  inside logical expressions in the solution check (non-strict
+  comparisons, integrality in `floor`, `ceil`, `round`, *numberof*),
+  separate from *sol:chk:feastol*, which measures violations. 0: exact
+  evaluation, as in AMPL.
 - Fix: `numberof x in (...)` with a variable `x` could give a wrong
   optimum when `x` came after the compared expressions in the NL file
   (for example, with `abs()` elsewhere in the model): preprocessing
   (*cvt:pre:sort*) reordered `x` with the compared values.
-- Fix: `floor`, `ceil`, `round`, `trunc` and `div` of fractional
-  expressions, such as `floor((2*x - y)/3)`, could cut off the optimum
-  or make a feasible model infeasible, when an exact bound of the
-  argument was computed with a rounding error (3.9999999999999996
-  instead of 4).
+- Change: the result bounds of `floor`, `ceil`, `round`, `trunc` and
+  `div` are now passed to the solver (see below). For fractional
+  expressions whose computed bound misses an attainable integer by a
+  rounding error, such as `floor((x + 1)/3)` at `x <= 5`
+  (1.9999999999999998 instead of 2), that bound can cut off the optimum,
+  which 20261029 found: warning *ulps_round_bound*; set *cvt:pre:ulps*,
+  or use integer operations (`(x + 1) div 3`).
 - Fix: `numberof` with compared expressions such as `max()`, `min()`,
   `abs()` or another `numberof` failed with "Part of expression
   redefinition could be lost" or, with a nested `numberof`, could give a
@@ -155,8 +167,6 @@ Summary of recent updates to the AMPL MP Library
   piecewise-linear approximation could not handle.
 - Fixed false infeasibility when linearizing a product with a bounded integer
   factor whose original NL bounds are fractional.
-- Preserve exact integer bounds during rounding, including large bounds that
-  enforce one side of a complementarity constraint.
 - Fixed `div`, `mod`, `floor`, `ceil`, `round` and `trunc`:
   - the bounds of their results that follow from the bounds of the
     arguments are now passed to the solver also when *cvt:pre:boundsbest*
@@ -211,9 +221,10 @@ Summary of recent updates to the AMPL MP Library
   COPT then stop with an error if such a variable is an indicator binary
   ("not a binary variable"). MP2NL uses default 1, because several NL
   subsolvers stop with an error on such bounds.
-- The bounds of integer and implied-integer variables are rounded inwards;
-  a bound within the integrality tolerance *cvt:pre:inteps* (see above)
-  of an integer is that integer.
+- With *cvt:pre:inteps* or *cvt:pre:ulps* positive (see above), the
+  bounds of integer and implied-integer variables are rounded inwards; a
+  bound within the tolerance of an integer is that integer. By default
+  they are passed as computed.
 - An indicator constraint whose flag became fixed only after the indicator
   was created (for example, `if x <= 1 then ...` with `x <= 1` implied by
   another constraint) made Xpress and SCIP stop with an error ("not a binary

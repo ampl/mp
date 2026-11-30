@@ -46,13 +46,23 @@ TEST_F(InterfaceTester_MaxConstraint, RepeatedSolveRunsAgain) {
 }
 
 
-/// Bounds of integer variables are rounded inwards within
+/// By default (cvt:pre:inteps and cvt:pre:ulps 0), bounds of integer
+/// variables are not rounded at all, as in release 20261029 and before: the solver
+/// applies its integrality tolerance. Exact rounding would cut off
+/// 168000007 from the computed bound 168000006.99999997.
+/// With the options, they are rounded inwards within
 /// max(cvt:pre:inteps, cvt:pre:ulps ulp(b)): rounding errors of computed
 /// bounds are removed, real fractional parts are kept.
 TEST_F(InterfaceTester_MaxConstraint, RoundIntBoundUsesUlpTolerance) {
   auto& m = GetInterface().GetFlatCvt().GetModel();
   const int v = m.AddVar__basic(-1e10, 1e10, mp::var::INTEGER);
   const double b = 16800000.7 / 0.1;           // 168000006.99999997
+  ASSERT_FALSE(m.tolerances().CanRoundToInteger());   // defaults
+  EXPECT_EQ(b, m.RoundIntBound(v, b, true));
+  EXPECT_EQ(b, m.RoundIntBound(v, b, false));
+  EXPECT_EQ(3.0 + 5e-7, m.RoundIntBound(v, 3.0 + 5e-7, true));
+  EXPECT_EQ(2.5, m.RoundIntBound(v, 2.5, false));
+  m.tolerances().Set(1e-6, 16, 0.0);           // opt-in
   EXPECT_EQ(168000007.0, m.RoundIntBound(v, b, true));
   EXPECT_EQ(168000007.0, m.RoundIntBound(v, -(-b), false));
   EXPECT_EQ(-168000007.0, m.RoundIntBound(v, -b, false));
@@ -61,7 +71,7 @@ TEST_F(InterfaceTester_MaxConstraint, RoundIntBoundUsesUlpTolerance) {
   EXPECT_EQ(1e9, m.RoundIntBound(v, 1e9 + 5e-5, false));
   EXPECT_EQ(600000000.0, m.RoundIntBound(v, 599999999.5, true));
   EXPECT_EQ(599999999.0, m.RoundIntBound(v, 599999999.5, false));
-  // Small values: the absolute tolerance (cvt:pre:inteps, default 1e-6)
+  // Small values: the absolute tolerance (cvt:pre:inteps=1e-6 set above)
   EXPECT_EQ(3.0, m.RoundIntBound(v, 3.0 + 1e-10, false));
   EXPECT_EQ(3.0, m.RoundIntBound(v, 3.0 - 1e-10, true));
   EXPECT_EQ(3.0, m.RoundIntBound(v, 3.0 + 5e-7, true));
@@ -79,17 +89,20 @@ TEST_F(InterfaceTester_MaxConstraint, RoundIntBoundUsesUlpTolerance) {
 }
 
 
-/// Result bounds of floor/ceil/round/trunc: a fractional argument
-/// bound is moved outward by the floating-point margin
-/// (cvt:pre:ulps ulp), so that a rounding error in it does not
+/// Result bounds of floor/ceil/round/trunc: by default exact, as
+/// in release 20261029 and before (floor of 3.9999999999999996 is 3). With
+/// cvt:pre:ulps, a fractional argument bound is moved outward by the
+/// floating-point margin, so that a rounding error in it does not
 /// cut off a solution; never by a feasibility tolerance.
 TEST_F(InterfaceTester_MaxConstraint, RoundBoundOutwardToleratesRoundingError) {
-  const auto& cvt = GetInterface().GetFlatCvt();
+  auto& cvt = GetInterface().GetFlatCvt();
   auto floor = [](double v) { return std::floor(v); };
   auto ceil = [](double v) { return std::ceil(v); };
   auto round = [](double v) { return std::nearbyint(v); };
   const double ub4 = (2.0/3.0)*5 + (1.0/3.0)*2;   // 3.9999999999999996
   ASSERT_LT(ub4, 4.0);
+  EXPECT_EQ(3.0, cvt.RoundBoundOutward(ub4, 1, floor));   // default
+  cvt.GetModel().tolerances().Set(0.0, 16, 0.0);           // ulps=16
   EXPECT_EQ(4.0, cvt.RoundBoundOutward(ub4, 1, floor));
   const double lbm2 = std::nextafter(-2.0, 0.0);  // -1.9999999999999998
   ASSERT_GT(lbm2, -2.0);
@@ -101,22 +114,26 @@ TEST_F(InterfaceTester_MaxConstraint, RoundBoundOutwardToleratesRoundingError) {
   EXPECT_EQ(2.0, cvt.RoundBoundOutward(2.5, -1, floor));
   EXPECT_EQ(2.0, cvt.RoundBoundOutward(2.5, 1, floor));
   EXPECT_EQ(3.0, cvt.RoundBoundOutward(2.5, -1, ceil));
-  // Data within cvt:pre:feastol of an integer: floor(x) at
+  // Data within 1e-6 of an integer (not a rounding error): floor(x) at
   // x <= 3.9999995 is at most 3
   EXPECT_EQ(3.0, cvt.RoundBoundOutward(3.9999995, 1, floor));
   EXPECT_EQ(1.0, cvt.RoundBoundOutward(0.0000005, -1, ceil));
 }
 
-/// Decision margin d = max(cvt:pre:feastol, cvt:pre:ulps ulp):
+/// Decision margin d = max(cvt:pre:cmptol, cvt:pre:ulps ulp), 0 by
+/// default (exact decisions, as in release 20261029 and before). With the options,
 /// a comparison is decided false from body bounds only if they miss
 /// the right-hand side by more than d (one ulp is not enough)
 TEST_F(InterfaceTester_MaxConstraint, DecisionMarginCoversRoundingError) {
-  const auto& cvt = GetInterface().GetFlatCvt();
+  auto& cvt = GetInterface().GetFlatCvt();
   const double ub = std::nextafter(2.0, 0.0);  // (5+1)/3 computed in steps
+  EXPECT_EQ(0.0, cvt.DecisionMargin(2.0));           // default: exact
+  EXPECT_TRUE(ub < 2.0 - cvt.DecisionMargin(2.0));   // decided false
+  cvt.GetModel().tolerances().Set(0.0, 16, 1e-6);    // opt-in
   EXPECT_FALSE(ub < 2.0 - cvt.DecisionMargin(2.0));
   EXPECT_TRUE(1.9 < 2.0 - cvt.DecisionMargin(2.0));
-  EXPECT_EQ(1e-6, cvt.DecisionMargin(2.0));          // cvt:pre:feastol
-  mp::NumericTolerances exact;                       // feastol=0
+  EXPECT_EQ(1e-6, cvt.DecisionMargin(2.0));          // cvt:pre:cmptol
+  mp::NumericTolerances exact;                       // cmptol=0
   exact.Set(-1.0, 16, 0.0);
   EXPECT_LT(2.0 - exact.DecisionMargin(2.0), ub);    // ub not below c-d
   EXPECT_LT(exact.DecisionMargin(2.0), 1e-13);
@@ -163,60 +180,106 @@ TEST_F(InterfaceTester_MaxConstraint, DecideByBoundsSymmetric) {
 }
 
 /// The floating-point margin comes from the compared constant only
-/// (V1F-01); where it exceeds cvt:pre:feastol, it is the decision
-/// margin, as with cvt:pre:feastol=0 (W1F-01, W1F-07)
+/// (V1F-01); where it exceeds cvt:pre:cmptol, it is the decision
+/// margin, as with cvt:pre:cmptol=0 (W1F-01, W1F-07)
 TEST_F(InterfaceTester_MaxConstraint, DecisionMarginFromConstant) {
-  mp::NumericTolerances t;                       // 1e-6, 16 ulp
+  mp::NumericTolerances t;
+  EXPECT_EQ(0.0, t.DecisionMargin(0.001));       // defaults: exact
+  EXPECT_EQ(0.0, t.DecisionMargin(1e12));
+  t.Set(1e-6, 16, 1e-6);                         // 1e-6, 16 ulp
   EXPECT_EQ(1e-6, t.DecisionMargin(0.001));
   EXPECT_EQ(1e-6, t.DecisionMargin(5.0));
   EXPECT_EQ(t.FPMargin(1e12), t.DecisionMargin(1e12));  // 16 ulp, 2e-3
   EXPECT_GT(t.DecisionMargin(1e12), 1e-6);
-  t.Set(-1.0, 16, 0.0);                          // feastol=0: exact
+  t.Set(-1.0, 16, 0.0);                          // cmptol=0: exact
   EXPECT_EQ(t.FPMargin(1e12), t.DecisionMargin(1e12));  // ... up to m
   EXPECT_LT(t.DecisionMargin(1e12), 3e-3);
 }
 
-/// A margin m above cvt:pre:feastol decides with d = m: x >= 1000 at
-/// x <= 10 with cvt:pre:feastol=1e-12 (m = 1.8e-12) is false, and
+/// A margin m above cvt:pre:cmptol decides with d = m: x >= 1000 at
+/// x <= 10 with cvt:pre:cmptol=1e-12 (m = 1.8e-12) is false, and
 /// x <= U at x <= U = 1e13 is true (W1F-01, W1F-07)
-TEST_F(InterfaceTester_MaxConstraint, DecisionMarginAboveFeastol) {
+TEST_F(InterfaceTester_MaxConstraint, DecisionMarginAboveCmptol) {
   using Cvt = std::decay_t<decltype(GetInterface().GetFlatCvt())>;
   mp::NumericTolerances t;
-  t.Set(1e-6, 16, 1e-12);                        // cvt:pre:feastol=1e-12
+  t.Set(1e-6, 16, 1e-12);                        // cvt:pre:cmptol=1e-12
   const double m = t.FPMargin(1000.0);
   ASSERT_GT(m, 1e-12);
   EXPECT_EQ(m, t.DecisionMargin(1000.0));
   EXPECT_EQ(-1, Cvt::DecideByBounds<1>(
               0.0, 10.0, 1000.0, t.DecisionMargin(1000.0), m));
-  mp::NumericTolerances t0;                      // defaults
+  mp::NumericTolerances t0;
+  t0.Set(1e-6, 16, 1e-6);                        // the options at 1e-6/16
   const double U = 1e13, d = t0.DecisionMargin(U), mU = t0.FPMargin(U);
   EXPECT_EQ(mU, d);
   EXPECT_EQ(1, Cvt::DecideByBounds<-1>(0.0, U, U, d, mU));    // x <= U
   EXPECT_EQ(-1, Cvt::DecideByBounds<2>(0.0, U, U, d, mU));    // x > U
 }
 
-/// Integrality with cvt:pre:inteps, and exact with inteps < 0 and
-/// cvt:pre:ulps = 0 (cvt:pre:all=0)
+/// Integrality of the model's constants: exact by default, as AMPL
+/// evaluates them and as in release 20261029 and before (0.3/0.1 is not 3; users
+/// round such data); within cvt:pre:inteps if positive. The ulps
+/// margin never applies to constants, only to computed bounds.
 TEST_F(InterfaceTester_MaxConstraint, NumericTolerancesIntegrality) {
-  mp::NumericTolerances t;                       // defaults 1e-6, 16
-  EXPECT_EQ(3.0, t.SnapToInteger(0.3/0.1));      // 2.9999999999999996
+  mp::NumericTolerances t;                       // defaults: all 0
+  EXPECT_EQ(0.3/0.1, t.SnapToInteger(0.3/0.1));  // 2.9999999999999996
+  EXPECT_EQ(3.0000005, t.SnapToInteger(3.0000005));
+  EXPECT_TRUE(t.IsNearInteger(3.0));
+  EXPECT_FALSE(t.IsNearInteger(3.0000001));
+  EXPECT_FALSE(t.CanRoundToInteger());           // bounds as computed
+  t.Set(1e-6, 0, 0.0);                           // cvt:pre:inteps=1e-6
+  EXPECT_EQ(3.0, t.SnapToInteger(0.3/0.1));
   EXPECT_EQ(3.0, t.SnapToInteger(3.0000005));
   EXPECT_EQ(3.00001, t.SnapToInteger(3.00001));
   EXPECT_FALSE(t.IsNearInteger(2.5));
   t.Set(0.7, 16, 1e-6);                          // capped below 0.5
   EXPECT_FALSE(t.IsNearInteger(2.5));
-  t.Set(-1.0, 16, 0.0);                          // exact up to 16 ulp
-  EXPECT_EQ(3.0, t.SnapToInteger(0.3/0.1));
-  EXPECT_EQ(3.0000005, t.SnapToInteger(3.0000005));
-  t.Set(-1.0, 0, 0.0);                           // exact
+  t.Set(-1.0, 16, 0.0);                          // ulps only:
+  EXPECT_EQ(0.3/0.1, t.SnapToInteger(0.3/0.1));  // constants exact
+  EXPECT_TRUE(t.CanRoundToInteger());            // bounds with margin
+  EXPECT_GT(t.IntTol(0.3/0.1), 0.0);
+  t.Set(-1.0, 0, 0.0);                           // cvt:pre:all=0
   EXPECT_EQ(0.3/0.1, t.SnapToInteger(0.3/0.1));
   EXPECT_FALSE(t.CanRoundToInteger());
+}
+
+/// The floating-point margin is at most 0.25 (MaxFPMargin()): 16 ulp
+/// exceed 1 from 2^48, where a margin would move bounds and decisions
+/// by whole integers (x == 2^49 decided true at x = 2^49 + 1)
+TEST_F(InterfaceTester_MaxConstraint, FPMarginCappedForLargeValues) {
+  mp::NumericTolerances t;
+  EXPECT_EQ(0.0, t.FPMargin(std::ldexp(1.0, 49)));   // default: none
+  t.Set(0.0, 16, 0.0);
+  EXPECT_EQ(16 * mp::NumericTolerances::Ulp(3.0), t.FPMargin(3.0));
+  EXPECT_GT(16 * mp::NumericTolerances::Ulp(std::ldexp(1.0, 49)), 1.0);
+  EXPECT_EQ(0.25, t.FPMargin(std::ldexp(1.0, 49)));
+  EXPECT_EQ(0.25, t.FPMargin(-1e15));
+  EXPECT_EQ(0.25, t.DecisionMargin(1e15));
+  EXPECT_LE(t.IntTol(1e15 + 0.5), 0.25);
+  t.Set(0.0, 1000000, 0.0);                      // any ulps: still capped
+  EXPECT_EQ(0.25, t.FPMargin(1e12));             // 1e6 ulp = 122
+}
+
+/// cvt:pre:ulpsmax (default 16): the margin up to which results are
+/// checked for a warning; not checked when cvt:pre:ulps is not below it
+TEST_F(InterfaceTester_MaxConstraint, UlpsMaxMargin) {
+  mp::NumericTolerances t;
+  EXPECT_TRUE(t.CheckUlpsMax());                 // ulps 0 < ulpsmax 16
+  EXPECT_EQ(16 * mp::NumericTolerances::Ulp(2.0), t.FPMarginMax(2.0));
+  EXPECT_EQ(0.0, t.FPMargin(2.0));               // results: exact
+  EXPECT_EQ(0.25, t.FPMarginMax(1e15));          // capped
+  t.SetUlpsMax(0);
+  EXPECT_FALSE(t.CheckUlpsMax());
+  t.SetUlpsMax(16);
+  t.Set(0.0, 16, 0.0);                           // cvt:pre:ulps=16
+  EXPECT_FALSE(t.CheckUlpsMax());
 }
 
 /// Shared constants (MakeFixedVar()) are continuous: never rounded,
 /// also when equal to a fractional value near an integer
 TEST_F(InterfaceTester_MaxConstraint, SharedConstantsNeverRounded) {
   auto& cvt = GetInterface().GetFlatCvt();
+  cvt.GetModel().tolerances().Set(1e-6, 16, 0.0);   // rounding on
   const int c = int( cvt.MakeFixedVar(2.9999995) );
   auto& m = cvt.GetModel();
   EXPECT_EQ(mp::var::CONTINUOUS, m.var_type(c));

@@ -79,7 +79,11 @@ inline int64_t ToInt64(double v, const char* what) {
 /// Tolerance for taking a bound \a b of an integer-valued quantity
 /// as the nearest integer: IntegerTolerance(b), or the converter's
 /// integrality tolerance \a inteps (cvt:pre:inteps) if larger,
-/// below 0.5. Negative \a inteps: IntegerTolerance(b) only.
+/// below 0.5. By default (inteps 0) IntegerTolerance(b) only: CP-SAT
+/// needs integer bounds, and a row bound like 2.9999999999999996 is
+/// taken as 3, as MIP solvers accept x = 3 for that row within their
+/// feasibility tolerance. This applies to rows and variable bounds,
+/// not to constants compared in logical expressions (numberof).
 inline double BoundTolerance(double b, double inteps) {
   const double t = IntegerTolerance(b);
   return inteps > t ? std::min(inteps, NumericTolerances::MaxIntEps()) : t;

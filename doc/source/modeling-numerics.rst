@@ -99,6 +99,88 @@ instead:
 ``!=`` is safe on variables declared ``integer``.
 
 
+.. _exact-data-in-logic:
+
+Data in logical expressions are used exactly
+***********************************************
+
+MP decides comparisons in logical expressions (``==>``, ``if``,
+``or``, ``count``, ``numberof``, ...) exactly, from the numbers AMPL
+writes to the NL file; no tolerance is applied by default. These are
+the numbers AMPL evaluates too, except where AMPL rewrites an
+expression (see ``(x + 1)/3`` below). Numbers that look
+integral in decimal often are not in binary, so write data near
+integers as integers:
+
+.. code-block:: ampl
+
+    param p := 0.3/0.1;          # 2.9999999999999996, not 3
+    var x integer >= 0 <= 5;
+    var y binary;
+    s.t. c: x <= p or y = 1;     # x = 3 needs y = 1
+    # use: param p := round(0.3/0.1);
+
+On integer quantities, use only operations whose results are integers:
+sums and products with integer coefficients, ``div`` and ``mod``.
+Dividing or multiplying an integer expression by a fractional number,
+even where the value is mathematically an integer, such as
+``(2*x - y)/3`` at ``x = 5, y = -2``, can give a value or a computed
+bound 1 ulp away from that integer (3.9999999999999996), and
+``floor``, ``ceil``, ``round`` or a comparison then take the wrong
+side. ``(2*x - y) div 3`` is exact.
+
+AMPL also moves constants: ``x + 0.13 <= 1.13`` reaches MP as
+``x <= 0.9999999999999999``; inside a logical expression this excludes
+``x = 1`` for an integer ``x`` (as a plain constraint the solver accepts
+``x = 1`` within its tolerance); write ``x <= 1``. Write integer-valued expressions with
+integer coefficients: ``x + 1 >= 6`` rather than ``(x + 1)/3 >= 2``, and
+``(2*x - y) div 3`` rather than ``floor((2*x - y)/3)``. AMPL writes
+``(x + 1)/3`` as ``0.333..*x + 0.333..``, whose value at ``x = 5`` is
+1.9999999999999998, so ``(x + 1)/3 >= 2`` can be decided false there.
+
+Options for models where this is not possible. All three are 0 by
+default, and then they do nothing: no number of the model is moved,
+no computed bound is widened, no comparison is decided within a
+tolerance. They are also off with *cvt:pre:all=0* (which does not make
+the solver's own tolerances exact).
+
+- *cvt:pre:inteps* (for example ``1e-6``, like AMPL's
+  *presolve_inteps*): data within this tolerance of an integer are
+  taken as that integer where an integer is required: right-hand sides
+  of comparisons of integer expressions (``x <= 0.3/0.1`` allows
+  ``x = 3``), compared constants (``x == 3.0000001`` holds at ``x = 3``,
+  *numberof*), and bounds of integer variables computed by MP. Note that
+  this also moves the negation: with ``1e-6``, ``x < 3.0000001``
+  becomes ``x <= 2``.
+- *cvt:pre:ulps* (for example ``16``, at most 0.25 in absolute value):
+  a margin of a few units in the last place for the bounds MP computes.
+  It does not move constants to integers, but an equality's right-hand
+  side within the margin of a bound of its expression becomes that
+  bound, and computed bounds of integer variables are rounded. ``(x + 1)/3 >= 2`` at
+  ``x = 5`` is then left to the solver instead of being decided false,
+  ``floor((2*x - y)/3)`` keeps the attainable bound 4, a computed
+  integer bound such as ``168000006.99999997`` is taken as
+  ``168000007``, and ``0.3*b == 0.1*3`` holds at ``b = 1``. Comparisons
+  within the margin then follow the solver's tolerance instead of
+  AMPL's exact evaluation.
+- *cvt:pre:cmptol* (for example ``1e-6``): a tolerance for deciding
+  comparisons from the bounds of their expressions: ``x >= 4`` is not
+  decided false at ``x <= 3.9999995``, ``b <==> x >= 4`` at ``x``
+  in ``[3.9999995, 3.9999999]`` gives ``b = 1``, and ``x < 4`` there is
+  decided false (warning *strict_cmp_tol*).
+
+With the default *cvt:pre:ulpsmax=16* (like AMPL's
+*presolve_intepsmax*), MP warns (*ulps_decision*, *ulps_round_bound*)
+when a comparison or a bound of ``floor``, ``ceil``, ``round``,
+``trunc`` or ``div`` would change with *cvt:pre:ulps* raised to 16; the
+results stay exact.
+
+Solvers accept solutions within their feasibility tolerances (usually
+``1e-6``); AMPL then may report a logical constraint as violated where
+the solver and MP's check (*sol:chk:logtol*) accept it. See
+:ref:`solution-check`.
+
+
 .. _pl-numerical-guidance:
 
 Piecewise-linear functions

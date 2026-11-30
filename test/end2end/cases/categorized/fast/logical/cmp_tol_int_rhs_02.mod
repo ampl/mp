@@ -1,9 +1,10 @@
 # -------------------------------------------------------------
 # cmp_tol_int_rhs_02.mod
-# Integer x, x <= 3 - 1e-7 in a disjunction: the right-hand side
-# within cvt:pre:inteps of 3 is 3, as for the bound or the row
-# (where the solver accepts x = 3 by its own tolerance).
-# Optimum 3. Exact (cvt:pre:inteps=-1 cvt:pre:ulps=0): 2.
+# Integer x, x <= 3 - 1e-7 in a disjunction: by default exact,
+# x <= 2, optimum 2 (as AMPL evaluates it). With
+# cvt:pre:inteps=1e-6, the right-hand side within it of 3 is 3, as
+# for the bound or the row (where the solver accepts x = 3 by its
+# own tolerance): optimum 3.
 # -------------------------------------------------------------
 var x integer >= 0 <= 6;
 var z binary;

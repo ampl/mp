@@ -1026,6 +1026,8 @@ public:
   void SetNumericTolerances() {
     GetModel().tolerances().Set(
           model_inteps(), model_ulps(), model_cmp_tol());
+    GetModel().tolerances().SetUlpsMax(
+          options_.preprocessAnything_ ? options_.ulpsmax_ : 0);
     GetModelAPI().SetIntegralityTolerance(model_inteps());
   }
 
@@ -1276,7 +1278,10 @@ public:
   /// do): integer rounding and division (floor, ceil, round, trunc,
   /// div, mod). Their conversions use big-M constraints, which need
   /// the bounds also in a solver behind MP2NL, which receives only
-  /// the hard bounds by default.
+  /// the hard bounds by default. They are exact (no margin by
+  /// default): an argument bound computed with a rounding error, as
+  /// for floor((2*x - y)/3), can cut off a solution; integer
+  /// operations (div) avoid that, or cvt:pre:ulps.
   template <class Con>
   static constexpr bool IfHardResultBounds() {
     return std::is_same_v<Con, FloorConstraint>
@@ -1941,10 +1946,14 @@ private:
 
     int relax_ = 0;
 
-    double modelfeastol_ = NumericTolerances::DefaultCmpTol();
+    // Contradictory variable bounds only (as in release 20261029 and before);
+    // comparisons have their own tolerance cmptol_
+    double modelfeastol_ = 1e-6;
     double modelfeastolrel_ = 1e-6;
+    double cmptol_ = NumericTolerances::DefaultCmpTol();
     double inteps_ = NumericTolerances::DefaultIntEps();
     int ulps_ = NumericTolerances::DefaultUlps();
+    int ulpsmax_ = NumericTolerances::DefaultUlpsMax();
 
     int mo_options_ {1};
 
@@ -1953,7 +1962,8 @@ private:
     bool solcheckfail_ = false;
     double solfeastol_ = 1e-6;
     double solfeastolrel_ = 1e-6;
-    double sollogtol_ = 1e-5;
+    // As sol:chk:feastol, the check's truth tolerance in release 20261029 and before
+    double sollogtol_ = 1e-6;
     double solinttol_ = 1e-4;
     double solinttolrel_ = 0.0;
     int sol_round_ = 100;
@@ -1995,7 +2005,7 @@ public:             // public for CRTP
   double model_feas_tol() const { return options_.modelfeastol_; }
   double model_feas_tol_rel() const { return options_.modelfeastolrel_; }
 
-  /// Integrality tolerance (cvt:pre:inteps), negative: exact.
+  /// Integrality tolerance (cvt:pre:inteps), 0 or negative: exact.
   /// cvt:pre:all=0: exact.
   double model_inteps() const
   { return options_.preprocessAnything_ ? options_.inteps_ : -1.0; }
@@ -2003,9 +2013,13 @@ public:             // public for CRTP
   int model_ulps() const
   { return options_.preprocessAnything_ ? options_.ulps_ : 0; }
   /// Absolute tolerance of the converter's decisions about comparisons
-  /// (cvt:pre:feastol). cvt:pre:all=0: exact.
+  /// (cvt:pre:cmptol, default 0). cvt:pre:all=0: exact.
+  /// Separate from cvt:pre:feastol, which judges contradictory
+  /// variable bounds only: deciding a condition within a tolerance
+  /// changes the model (b <==> x >= 4 at x <= 3.9999995 decided
+  /// true), which neither AMPL nor the solvers do.
   double model_cmp_tol() const
-  { return options_.preprocessAnything_ ? options_.modelfeastol_ : 0.0; }
+  { return options_.preprocessAnything_ ? options_.cmptol_ : 0.0; }
   /// Tolerances of numeric decisions, as used
   const NumericTolerances& tolerances() const
   { return GetModel().tolerances(); }
@@ -2097,8 +2111,8 @@ private:
     GetEnv().AddOption("cvt:pre:all",
         "0/1*: Set to 0 to disable most presolve in the flat converter, "
         "and all rounding and tolerances of its numeric decisions "
-        "(cvt:pre:inteps, cvt:pre:ulps, cvt:pre:feastol for "
-        "comparisons).",
+        "(cvt:pre:inteps, cvt:pre:ulps, cvt:pre:cmptol; all 0 by "
+        "default).",
         options_.preprocessAnything_, 0, 1);
     GetEnv().AddOption("cvt:pre:eqresult",
         "0/1*: Preprocess reified equality comparison's decidable cases.",
@@ -2296,18 +2310,21 @@ private:
     GetEnv().template AddOption<double>(
           "cvt:pre:inteps pre:inteps cvt:pre:roundintbnd roundintbnd",
           fmt::format(
-          "Integrality tolerance. Similar to AMPL's presolve_inteps, "
-          "which applies to bounds inferred by AMPL's presolve, but "
-          "used more widely: a value within this amount of an integer "
-          "is taken as that integer where an integer is required: "
-          "bounds of integer variables, right-hand sides of comparisons "
-          "of integer-valued expressions (x <= 2.9999999 becomes "
-          "x <= 3; otherwise the side the comparison allows, x <= 2.5 "
-          "becomes x <= 2), compared constants (x == 3.0000001 is "
-          "x == 3, numberof), and the integer row bounds of CP-SAT. "
-          "The tolerance used is max(inteps, cvt:pre:ulps ulp). "
-          "Values from 0.5 are rejected. Negative: exact, except for "
-          "rounding errors of computed values (cvt:pre:ulps). "
+          "Integrality tolerance for data near integers, similar to "
+          "AMPL's presolve_inteps (which applies only to bounds "
+          "inferred by AMPL's presolve). With the default, the "
+          "model's numbers are used exactly as AMPL wrote them (round "
+          "data such as p := 0.3/0.1 = 2.9999999999999996 in the "
+          "model). "
+          "With a positive value, a value within this amount of an "
+          "integer is taken as that integer where an integer is "
+          "required: bounds of integer variables, right-hand sides "
+          "of comparisons of integer-valued expressions (x <= "
+          "2.9999999 becomes x <= 3, and its negation x >= 4), "
+          "compared constants (x == 3.0000001 is x == 3, numberof), "
+          "and the integer row bounds of CP-SAT. Without it, the "
+          "side the comparison allows is taken (x <= 2.5 is x <= 2, "
+          "x < 3.0000001 is x <= 3). Values from 0.5 are rejected. "
           "Default {}.", NumericTolerances::DefaultIntEps()).c_str(),
           [this]() { return options_.inteps_; },
           [this](double v) { SetIntEps(v); });
@@ -2316,13 +2333,31 @@ private:
           "Margin for rounding errors of values computed by the "
           "converter, such as bounds of expressions, in units in the "
           "last place (ulp) of the compared constant (or of the bound "
-          "rounded): a computed bound of (x+1)/3 at x <= 5 can be "
-          "1.9999999999999998, and (x+1)/3 >= 2 must not be decided "
-          "false. Where this margin exceeds cvt:pre:feastol, "
-          "comparisons are decided with this margin instead, as with "
-          "cvt:pre:feastol=0. 0: no margin. Default {}.",
+          "rounded), at most 0.25. AMPL writes (x+1)/3 as "
+          "0.333..*x + 0.333.., whose computed bound at x <= 5 is "
+          "1.9999999999999998: with a margin, (x+1)/3 >= 2 is not "
+          "decided false and floor((2*x3 - x2)/3) keeps the bound 4. "
+          "A positive value also rounds computed bounds of integer "
+          "variables within the margin, and sets an equality's "
+          "right-hand side within the margin of a bound of its "
+          "expression to that bound (0.3*b == 0.1*3 holds at b = 1). "
+          "Default {} (no margin): bounds are used as computed; write "
+          "such expressions with integer coefficients (x + 1 >= 6, "
+          "div), see cvt:pre:ulpsmax. A margin also leaves comparisons "
+          "that the NL numbers decide exactly to the solver's "
+          "tolerance. Suggested value: 16.",
           NumericTolerances::DefaultUlps()).c_str(),
           options_.ulps_, 0, 1000000);
+    GetEnv().AddOption("cvt:pre:ulpsmax pre:ulpsmax",
+          fmt::format(
+          "Like AMPL's presolve_intepsmax: a warning is given when a "
+          "comparison decided from computed bounds, or a computed bound "
+          "of floor, ceil, round, trunc or div, would change with "
+          "cvt:pre:ulps raised to this value (for example (x+1)/3 >= 2 "
+          "at x <= 5, or floor((2*x - y)/3)). The results stay as with "
+          "cvt:pre:ulps. 0: no check. Default {}.",
+          NumericTolerances::DefaultUlpsMax()).c_str(),
+          options_.ulpsmax_, 0, 1000000);
 
     GetEnv().AddOption("cvt:pre:boundlogarg boundlogarg",
                        "0*/1: Bound logarithm arguments to nonnegative.",
@@ -2455,19 +2490,27 @@ private:
                        options_.mo_options_, 0, 1);
 
     GetEnv().AddOption("cvt:pre:feastol pre:feastol pre:eps pre:feastolabs pre:epsabs",
-                       fmt::format(
-                       "Absolute feasibility tolerance of the converter. "
-                       "Alone: comparisons in logical expressions "
-                       "decided by the converter from the bounds of "
-                       "their expressions, in the units of the "
-                       "expression as written (x >= 4 is not decided "
-                       "false at x <= 3.9999995). Together with "
-                       "pre:feastolrel: contradictory variable bounds "
-                       "(reported if both are exceeded). "
-                       "See also cvt:pre:ulps, sol:chk:feastol. "
-                       "Default {}.", NumericTolerances::DefaultCmpTol())
-                         .c_str(),
+                       "Absolute tolerance to check variable "
+                       "and constraint bound contradictions. "
+                       "Only warns if also pre:feastolrel is violated. "
+                       "See also sol:chk:feastol, cvt:pre:cmptol. "
+                       "Default 1e-6.",
                        options_.modelfeastol_, 0.0, 1e100);
+    GetEnv().AddOption("cvt:pre:cmptol pre:cmptol",
+                       fmt::format(
+                       "Absolute tolerance of comparisons in logical "
+                       "expressions that the converter decides from the "
+                       "bounds of their expressions, in the units of "
+                       "the expression as written. Default {}: exact "
+                       "(b <==> x >= 4 at x <= 3.9999995 gives b = 0). "
+                       "With 1e-6, such a comparison is decided true "
+                       "(and x >= 4 not false) where the bounds miss the "
+                       "right-hand side by at most this amount, and a "
+                       "strict one (x < 4 at x >= 3.9999995) is decided "
+                       "false (warning strict_cmp_tol). See also "
+                       "cvt:pre:ulps.", NumericTolerances::DefaultCmpTol())
+                         .c_str(),
+                       options_.cmptol_, 0.0, 1e100);
     GetEnv().AddOption("cvt:pre:feastolrel pre:feastolrel pre:epsrel",
                        "Relative tolerance for contradictory variable "
                        "bounds, see pre:feastol. "
@@ -2519,7 +2562,9 @@ private:
         "floor/ceil/round, numberof. A comparison whose truth "
         "differs from its result in the solution is reported. "
         "0: exact evaluation, as in AMPL. Violations are measured "
-        "with sol:chk:feastol. Default 1e-5.",
+        "with sol:chk:feastol. Default 1e-6, the solvers' usual "
+        "feasibility tolerance (in release 20261029 and before, "
+        "sol:chk:feastol played this role).",
         options_.sollogtol_, 0.0, 1e100);
     GetEnv().AddOption("sol:chk:inttol sol:chk:inteps sol:inteps chk:inttol",
         "Absolute solution checking tolerance for variables' "

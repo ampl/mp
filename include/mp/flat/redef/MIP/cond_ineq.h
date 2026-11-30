@@ -8,67 +8,95 @@
 namespace mp {
 
 /// For an integer-valued body: the integer rhs of the strict
-/// comparison  body > c  (\a kind_output 1: floor(c+t) + 1)
-/// or  body < c  (-1: ceil(c-t) - 1), t the integrality tolerance
-/// (cvt:pre:inteps). For integral c: c+1, c-1.
+/// comparison  body > c  (\a kind_output 1: floor(c) + 1)
+/// or  body < c  (-1: ceil(c) - 1), exact for integer values:
+/// x < 3.0000001 is x <= 3, as in release 20261029 and before. Only with
+/// cvt:pre:inteps > 0 is c first taken as an integer within it
+/// (x < 3.0000001 would then be x <= 2: a reason why the default is
+/// 0). For integral c: c+1, c-1.
 template <class MC>
 double IntStrictRhs(MC& mc, double c, int kind_output) {
   const double k = mc.tolerances().SnapToInteger(c);
   return kind_output > 0 ? std::floor(k) + 1.0 : std::ceil(k) - 1.0;
 }
 
+/// Output rhs of the strict comparison  body > c  (\a kind_output 1:
+/// body >= c + eps) or  body < c  (-1: body <= c - eps) of a
+/// continuous body with bounds \a bnt, eps = cvt:mip:eps, but not
+/// beyond the bound on the strict side: where that bound is closer to
+/// c than eps, the output rhs is the bound itself (exactly, not c
+/// minus a difference, which can miss it by 1 ulp: 5e-5 - (5e-5 - 1e-5)
+/// is below 1e-5). x < 5e-5 at x >= 0 is then x <= 0, not
+/// x <= 5e-5 - 1e-4 < 0 (empty, so that b <==> x < 5e-5 forced b = 0).
+/// This keeps the result of 20261029 and before, where such
+/// comparisons were rewritten as x == 0 (cvt:pre:ineq2bndeq), without
+/// that rewrite's error for negations (not (x > 5e-5) at x <= 8e-5
+/// became x != 8e-5, infeasible). If the bound is closer to c than
+/// the solver's feasibility tolerance, the two sides are not
+/// separated within it.
+template <class BndNType>
+double StrictOutputRhs(double c, const BndNType& bnt,
+                       int kind_output, double eps) {
+  const double bnd = kind_output > 0 ? bnt.ub() : bnt.lb();
+  const double room = kind_output * (bnd - c);
+  return (room > 0.0 && room < eps) ? bnd : c + kind_output * eps;
+}
+
 /// Warn if the gap \a eps (cvt:mip:eps) of a strict comparison of a
 /// continuous expression is not smaller than the range of the
-/// expression (bounds \a bnt): its strict side may then be empty,
-/// e.g., 1e-6*x < 3e-6 for x in [0, 6]
+/// expression (bounds \a bnt): its strict side is then reduced to a
+/// bound (StrictOutputRhs()), e.g., 1e-6*x < 3e-6 for x in [0, 6] to
+/// 1e-6*x <= 0
 template <class MC, class BndNType>
 void WarnIfStrictGapCoversRange(MC& mc, const BndNType& bnt, double eps) {
   if (eps > 0.0 && bnt.ub() - bnt.lb() <= eps)
     mc.AddWarning("strict_cmp_eps",
                   "The gap cvt:mip:eps of a strict comparison is not "
                   "smaller than the range of its expression: the strict "
-                  "side can be empty. Consider a smaller cvt:mip:eps "
-                  "or rescaling the expression");
+                  "side is reduced to a bound of the expression. "
+                  "Consider a smaller cvt:mip:eps or rescaling the "
+                  "expression");
 }
 
-/// Strict comparison offset added to the rhs of the
-/// output inequality (<= or >=) of an indicator implying
-/// conditional inequality \a cc, or its negation if \a f_neg.
+/// The rhs of the output inequality (<= or >=) of an indicator
+/// implying conditional inequality \a cc, or its negation if \a f_neg.
 /// Strict outputs exclude equality: for continuous bodies by
-/// ComparisonEps() (cvt:mip:eps); for integer bodies the output rhs
+/// ComparisonEps() (cvt:mip:eps), clipped to the range
+/// (StrictOutputRhs()); for integer bodies the output rhs
 /// is the next integer, also when the rhs is fractional
-/// (cvt:pre:ineqrhs=0): body < c becomes body <= ceil(c-t) - 1,
-/// body > c becomes body >= floor(c+t) + 1, t = cvt:pre:inteps.
+/// (cvt:pre:ineqrhs=0): body < c becomes body <= ceil(c) - 1,
+/// body > c becomes body >= floor(c) + 1 (IntStrictRhs()).
+/// Non-strict outputs keep the rhs.
 template <class MC, class AlgCon>
-double CondIneqRhsOffset(
+double CondIneqOutputRhs(
     MC& mc, const ConditionalConstraint<AlgCon>& cc, bool f_neg) {
   constexpr int kind_input = AlgCon::kind();
+  const double c = cc.GetConstraint().rhs();
   const bool f_strict_output =                 // < or >, or negated <=, >=
       (kind_input==1 || kind_input==-1) == f_neg;
   if (!f_strict_output)
-    return 0.0;
+    return c;
   const int kind_output = (kind_input>0) != f_neg ? 1 : -1;
   const auto bnt = mc.ComputeBoundsAndType(cc.GetArguments());
   const auto type = bnt.get_result_type();
   if (var::INTEGER == type)
-    return IntStrictRhs(mc, cc.GetConstraint().rhs(), kind_output)
-        - cc.GetConstraint().rhs();
+    return IntStrictRhs(mc, c, kind_output);
   const double eps = mc.ComparisonEps(type);
   WarnIfStrictGapCoversRange(mc, bnt, eps);
-  return kind_output * eps;
+  return StrictOutputRhs(c, bnt, kind_output, eps);
 }
 
-/// Add (lit) ==> body (cmp) rhs+offset, where (cmp) is <= or >=.
+/// Add (lit) ==> body (cmp) rhs_out, where (cmp) is <= or >=.
 /// Handles an empty body and a fixed literal.
 template <int kind, class MC, class AlgCon>
 void AddIneqIndicator(MC& mc, const ConditionalConstraint<AlgCon>& cc,
-                      CondLiteral lit, double offset) {
+                      CondLiteral lit, double rhs_out) {
   using AlgConOutput = AlgebraicConstraint<
     typename AlgCon::BodyType, AlgConRhs<kind> >;
   const auto& con = cc.GetConstraint();
-  AlgConOutput con_out { con.GetBody(), con.rhs()+offset };
+  AlgConOutput con_out { con.GetBody(), rhs_out };
   if (con.empty()) {                         // empty body: 0 (cmp) rhs
-    if (kind*(con.rhs() + offset) > 0.0)     // violated
+    if (kind*rhs_out > 0.0)                  // violated
       ForbidTrigger(mc, lit);
   } else if (SurelyTriggers(mc, lit))
     mc.AddConstraint( std::move(con_out) );  // static constraint
@@ -87,11 +115,11 @@ void AddCondIneqAsIndicator(
     MC& mc, const ConditionalConstraint<AlgCon>& cc,
     CondLiteral lit, bool f_neg) {
   constexpr int kind_pos = AlgCon::kind()>0 ? 1 : -1;
-  const auto offset = CondIneqRhsOffset(mc, cc, f_neg);
+  const auto rhs_out = CondIneqOutputRhs(mc, cc, f_neg);
   if (f_neg)
-    AddIneqIndicator<-kind_pos>(mc, cc, lit, offset);
+    AddIneqIndicator<-kind_pos>(mc, cc, lit, rhs_out);
   else
-    AddIneqIndicator<kind_pos>(mc, cc, lit, offset);
+    AddIneqIndicator<kind_pos>(mc, cc, lit, rhs_out);
 }
 
 

@@ -2,11 +2,13 @@ Summary of recent updates to CP-SAT for AMPL
 ============================================
 
 ## unreleased
-- Bounds of integer-valued rows and of integer variables, and
-  *numberof* values, within the converter's integrality tolerance
-  *cvt:pre:inteps* (default 1e-6) of an integer are taken as that
-  integer, as in the MIP drivers: `x <= 3 - 1e-7` allows `x = 3`.
-  Coefficients and constants keep the rule below.
+- Bounds of integer-valued rows and of integer variables within the
+  converter's integrality tolerance *cvt:pre:inteps* (default 0) of an
+  integer are taken as that integer, otherwise the rule below applies.
+  *numberof* values count only exact integers by default, as in the
+  MIP drivers and in AMPL (`numberof 0.3/0.1 in (...)` counts nothing),
+  or within a positive *cvt:pre:inteps*; before, values within 1e-6 of
+  an integer were counted.
 - Option *tech:varbound* is now called *cvt:mip_max_bound*;
   *tech:varbound* and *varbound* remain accepted.
 - Linear constraint coefficients must be integer: a fractional coefficient

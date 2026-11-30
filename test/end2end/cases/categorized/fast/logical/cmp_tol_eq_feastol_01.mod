@@ -1,8 +1,8 @@
 # -------------------------------------------------------------
 # cmp_tol_eq_feastol_01.mod
 # x == 0.9999995 with x <= 1: the right-hand side is within
-# cvt:pre:feastol of the bound, but not within rounding error,
-# so it is kept (not moved to the bound 1).
+# 1e-6 of the bound, but not within rounding error, so it is kept
+# (not moved to the bound 1), by default and with cvt:pre:ulps.
 # Optimum 0 at x = 0.9999995, w = 0, z = 0.
 # -------------------------------------------------------------
 var x >= 0 <= 1;

@@ -291,7 +291,8 @@ protected:
   /// Check if \a con is a conditional var==const.
   /// For an integer variable, a constant within cvt:pre:inteps of an
   /// integer is that integer (as in FixEqualityResult(), which is off
-  /// with cvt:pre:eqresult=0): one flag per integer value.
+  /// with cvt:pre:eqresult=0): one flag per integer value. By default
+  /// (inteps 0) only an exact integer is; x == 0.3/0.1 is false.
   std::pair<bool, VarConstCmp>
   IsVarConstCmp(const CondLinConEQ& con) const {
     const auto& linEQ = con.GetConstraint();
@@ -431,11 +432,12 @@ protected:
     std::vector<int> unaryEncVars(ub-lb+1);
     int nTaken=0;
     // Compared constants outside the (possibly later narrowed) domain,
-    // or fractional: x==c is false. Their flags have no place in the
+    // or fractional (beyond cvt:pre:inteps, exactly by default):
+    // x==c is false. Their flags have no place in the
     // encoding below and must be fixed here, or they stay free.
     int nOutside=0;
     for (const auto& veq: map) {
-      const double c = veq.first;      // integer keys: IsVarConstCmp()
+      const double c = veq.first;   // keys snapped by IsVarConstCmp()
       if (c<lb || c>ub || !MPCD( tolerances() ).IsNearInteger(c)) {
         ++nOutside;
         this->NarrowVarBounds(
@@ -529,6 +531,8 @@ private:
                              "Applies to <, >, and != operators. "
                        "Also applies to negation of conditional comparisons: "
                        "b==1 <==> x<=5 means that with b==0, x>=5+eps. "
+                       "Where a bound of x is closer than eps, the strict "
+                       "side becomes that bound (x<5e-5 at x>=0: x<=0). "
                              "Normally should be larger or equal to the solver's feasibility tolerance. "
                              "Default: 1e-4.",
                        options_.cmpEps_, 0.0, 1e100);

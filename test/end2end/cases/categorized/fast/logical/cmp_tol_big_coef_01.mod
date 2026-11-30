@@ -3,9 +3,10 @@
 # Comparisons with large fractional coefficients (random model).
 # In c2, -750000001.5*x2 == 1750000003.5 means x2 = -7/3, which
 # an integer x2 cannot take: the bounds of the body miss the
-# right-hand side by far, but 16 ulp of the right-hand side
-# exceed cvt:pre:feastol. The converter decides it (before, it
-# reached the solver, and Gurobi reported infeasible).
+# right-hand side by far. The converter decides it, exactly by
+# default and also where 16 ulp of the right-hand side (with
+# cvt:pre:ulps) exceed cvt:pre:cmptol (such a margin once let it
+# reach the solver, and Gurobi reported infeasible).
 # c1: x2 = 2 or 3*x1 - 2*x2 < 11; c2: x1 > 0.
 # Optimum -3 at x1 = 1, x2 = -2.
 # -------------------------------------------------------------

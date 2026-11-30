@@ -1171,16 +1171,33 @@ TEST(NLOutputTest, QuadCon__passquadcon0__linearized) {
 }
 
 
-//////// Tolerances of comparisons (cvt:pre:inteps, cvt:pre:ulps) ////////
+//////// Tolerances of comparisons (cvt:pre:inteps, cvt:pre:ulps, ////////
+//////// cvt:pre:cmptol): exact by default, as in release 20261029 and before    ////////
 
-/// b==1 ==> y <= 2.9999999, y integer: the rhs within cvt:pre:inteps
-/// of 3 is 3 (before: 2); with cvt:pre:all=0 exact (2)
+/// b==1 ==> y <= 2.9999999, y integer: by default exact, y <= 2 (as
+/// AMPL evaluates it; users round such data); with cvt:pre:inteps=1e-6
+/// the rhs within it of 3 is 3
 TEST(CmpTolTest, IntRhsWithinInteps__snappedToInteger) {
-  for (auto opt: {"", "cvt:pre:inteps=-1 cvt:pre:ulps=0"}) {
+  for (auto opt: {"", "cvt:pre:inteps=1e-6"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), y = t.Var(0, 6, INTEGER);
     AddImplLE(t, b, y, 3 - 1e-7);
+    t.ConvertModel();
+    ExpectSingleIndicator(t.Backend().GetIndicatorConstraintLinLE(),
+                          b, 1, y, *opt ? 3 : 2);
+  }
+}
+
+/// b==1 ==> y < 3.0000001, y integer: y <= 3, exactly, by default
+/// (as in release 20261029 and before); cvt:pre:inteps=1e-6 takes the rhs as 3 first,
+/// giving y <= 2 (why the tolerance is opt-in)
+TEST(CmpTolTest, IntStrictRhsAboveInteger__exactByDefault) {
+  for (auto opt: {"", "cvt:pre:inteps=1e-6"}) {
+    mp::Env e;
+    Disj2IndTester t(e, kAccInd, opt);
+    int b = t.Var(0, 1, INTEGER), y = t.Var(0, 6, INTEGER);
+    t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(LT, y, 3.0000001)) );
     t.ConvertModel();
     ExpectSingleIndicator(t.Backend().GetIndicatorConstraintLinLE(),
                           b, 1, y, *opt ? 2 : 3);
@@ -1215,33 +1232,46 @@ TEST(CmpTolTest, NonStrictNearBound__notEqualityToBound) {
   EXPECT_EQ(0u, t.Backend().GetIndicatorConstraintLinEQ().size());
 }
 
-/// b==1 ==> x >= 4 at x <= 3.9999995: not decided false within
-/// cvt:pre:feastol (the indicator stays, as x == ub);
-/// with cvt:pre:feastol=0 decided false: b fixed to 0
-TEST(CmpTolTest, DecisionWithinFeastol__undecided) {
-  for (auto opt: {"", "cvt:pre:feastol=0"}) {
+/// b==1 ==> x >= 4 at x <= 3.9999995: by default decided false
+/// exactly (b fixed to 0), as AMPL evaluates it; with
+/// cvt:pre:cmptol=1e-6 not decided (the indicator stays, as x == ub)
+TEST(CmpTolTest, DecisionWithinCmptol__undecided) {
+  for (auto opt: {"", "cvt:pre:cmptol=1e-6"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), x = t.Var(0, 3.9999995);
     t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(GE, x, 4)) );
     t.ConvertModel();
-    EXPECT_EQ(*opt ? 0 : 1, t.Backend().NumIndicators()) << opt;
-    if (*opt)
+    EXPECT_EQ(*opt ? 1 : 0, t.Backend().NumIndicators()) << opt;
+    if (!*opt)
       EXPECT_EQ(0.0, t.Backend().ub(b));
   }
 }
 
-/// b==1 ==> y == 3.0000001, y integer: the integer within
-/// cvt:pre:inteps (y == 3); exact with cvt:pre:inteps=-1 cvt:pre:ulps=0:
-/// false, b fixed to 0
+/// cvt:pre:feastol no longer affects decisions (contradictory bounds
+/// only): b==1 ==> x >= 4 at x <= 3.9999995 is decided false also
+/// with cvt:pre:feastol=1e-5
+TEST(CmpTolTest, FeastolDoesNotDecide) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccInd, "cvt:pre:feastol=1e-5");
+  int b = t.Var(0, 1, INTEGER), x = t.Var(0, 3.9999995);
+  t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(GE, x, 4)) );
+  t.ConvertModel();
+  EXPECT_EQ(0, t.Backend().NumIndicators());
+  EXPECT_EQ(0.0, t.Backend().ub(b));
+}
+
+/// b==1 ==> y == 3.0000001, y integer: by default exact, false
+/// (b fixed to 0); with cvt:pre:inteps=1e-6 the integer within it
+/// (y == 3)
 TEST(CmpTolTest, IntEqualityWithinInteps__snapped) {
-  for (auto opt: {"", "cvt:pre:inteps=-1 cvt:pre:ulps=0"}) {
+  for (auto opt: {"", "cvt:pre:inteps=1e-6"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), y = t.Var(0, 6, INTEGER);
     t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(EQ, y, 3.0000001)) );
     t.ConvertModel();
-    if (*opt)
+    if (!*opt)
       EXPECT_EQ(0.0, t.Backend().ub(b));
     else
       ExpectSingleIndicator(t.Backend().GetIndicatorConstraintLinEQ(),
@@ -1284,24 +1314,32 @@ TEST(CmpTolTest, NegatedStrictNearBound__notDisequalityToBound) {
 }
 
 /// b==1 ==> x == 0.1*3 (0.30000000000000004), x in [0, 0.3]
-/// continuous: the rhs within the floating-point margin (cvt:pre:ulps)
-/// of the bound 0.3 is that bound (no big-M of 5.6e-17)
+/// continuous: by default exact, the rhs stays (AMPL evaluates the
+/// comparison as false at x = 0.3); with cvt:pre:ulps=16, the rhs
+/// within the floating-point margin of the bound 0.3 is that bound
+/// (no big-M of 5.6e-17)
 TEST(CmpTolTest, EqualityNearBound__rhsSnappedToBound) {
-  mp::Env e;
-  Disj2IndTester t(e, kAccInd);
-  int b = t.Var(0, 1, INTEGER), x = t.Var(0, 0.3);
-  t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(EQ, x, 0.1*3)) );
-  t.ConvertModel();
-  const auto& inds = t.Backend().GetIndicatorConstraintLinEQ();
-  ASSERT_EQ(1u, inds.size());
-  EXPECT_EQ(0.3, inds[0].get_constraint().rhs());
+  for (auto opt: {"", "cvt:pre:ulps=16"}) {
+    mp::Env e;
+    Disj2IndTester t(e, kAccInd, opt);
+    int b = t.Var(0, 1, INTEGER), x = t.Var(0, 0.3);
+    t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(EQ, x, 0.1*3)) );
+    t.ConvertModel();
+    const auto& inds = t.Backend().GetIndicatorConstraintLinEQ();
+    if (*opt) {
+      ASSERT_EQ(1u, inds.size());
+      EXPECT_EQ(0.3, inds[0].get_constraint().rhs());
+    } else {                     // decided false: 0.3 < 0.1*3 exactly
+      EXPECT_EQ(0.0, t.Backend().ub(b));
+    }
+  }
 }
 
-/// b==1 ==> x == 0.9999995, x in [0, 1]: within cvt:pre:feastol of the
+/// b==1 ==> x == 0.9999995, x in [0, 1]: within 1e-6 of the
 /// bound 1, but not within the floating-point margin: kept (V1O-03)
-TEST(CmpTolTest, EqualityWithinFeastolOfBound__notSnapped) {
+TEST(CmpTolTest, EqualityWithinCmptolOfBound__notSnapped) {
   mp::Env e;
-  Disj2IndTester t(e, kAccInd);
+  Disj2IndTester t(e, kAccInd, "cvt:pre:ulps=16 cvt:pre:cmptol=1e-6");
   int b = t.Var(0, 1, INTEGER), x = t.Var(0, 1);
   t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(EQ, x, 0.9999995)) );
   t.ConvertModel();
@@ -1312,9 +1350,9 @@ TEST(CmpTolTest, EqualityWithinFeastolOfBound__notSnapped) {
 
 /// b==1 ==> x > -5e-7, x >= 0: holds exactly, decided TRUE
 /// (no indicator with the gap cvt:mip:eps; V1O-02), also with
-/// cvt:pre:feastol=0
+/// the tolerances on
 TEST(CmpTolTest, StrictExactlyTrue__decidedTrue) {
-  for (auto opt: {"", "cvt:pre:feastol=0"}) {
+  for (auto opt: {"", "cvt:pre:cmptol=1e-6 cvt:pre:ulps=16"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), x = t.Var(0, 1);
@@ -1328,7 +1366,7 @@ TEST(CmpTolTest, StrictExactlyTrue__decidedTrue) {
 /// b==1 ==> x >= 0.001, x in [0, 1e12]: the large upper bound does not
 /// widen the decision margin (V1F-01): not decided TRUE
 TEST(CmpTolTest, LargeBound__marginFromConstant) {
-  for (auto opt: {"", "cvt:pre:ulps=0"}) {
+  for (auto opt: {"", "cvt:pre:ulps=16 cvt:pre:cmptol=1e-6"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), x = t.Var(0, 1e12);
@@ -1341,8 +1379,9 @@ TEST(CmpTolTest, LargeBound__marginFromConstant) {
 
 /// cvt:pre:all=0: exact tolerances, no rounding (V1O-08)
 TEST(CmpTolTest, PreAll0__exactTolerances) {
-  mp::Env e;
-  Disj2IndTester t(e, kAccInd, "cvt:pre:all=0");
+  mp::Env e;                       // all=0 overrides the options
+  Disj2IndTester t(e, kAccInd, "cvt:pre:all=0 cvt:pre:inteps=1e-6 "
+                   "cvt:pre:ulps=16 cvt:pre:cmptol=1e-6");
   int b = t.Var(0, 1, INTEGER), y = t.Var(0, 6, INTEGER);
   AddImplLE(t, b, y, 3 - 1e-7);
   t.ConvertModel();
@@ -1351,6 +1390,39 @@ TEST(CmpTolTest, PreAll0__exactTolerances) {
   EXPECT_EQ(0, tol.ulps());
   EXPECT_EQ(0.0, tol.cmp_tol());
   EXPECT_FALSE(tol.CanRoundToInteger());
+}
+
+/// Output rhs of a strict comparison of a continuous body: the gap
+/// cvt:mip:eps, clipped to the bound on the strict side, where the
+/// output rhs is that bound exactly (not c minus a difference, which
+/// can miss it by 1 ulp: 5e-5 - (5e-5 - 1e-5) < 1e-5)
+TEST(CmpTolTest, StrictOutputRhs__clippedToBoundExactly) {
+  struct Bnd {
+    double l, u;
+    double lb() const { return l; }
+    double ub() const { return u; }
+  };
+  const double eps = 1e-4;
+  EXPECT_EQ(1e-5, mp::StrictOutputRhs(5e-5, Bnd{1e-5, 1.0}, -1, eps));
+  EXPECT_EQ(0.0, mp::StrictOutputRhs(5e-5, Bnd{0.0, 1.0}, -1, eps));
+  EXPECT_EQ(1.0, mp::StrictOutputRhs(0.99995, Bnd{0.0, 1.0}, 1, eps));
+  EXPECT_EQ(0.5 - eps, mp::StrictOutputRhs(0.5, Bnd{0.0, 1.0}, -1, eps));
+  EXPECT_EQ(0.5 + eps, mp::StrictOutputRhs(0.5, Bnd{0.0, 1.0}, 1, eps));
+  // no room: the strict side is empty anyway, the plain gap is kept
+  EXPECT_EQ(-eps, mp::StrictOutputRhs(0.0, Bnd{0.0, 1.0}, -1, eps));
+  EXPECT_EQ(1.0 + eps, mp::StrictOutputRhs(1.0, Bnd{0.0, 1.0}, 1, eps));
+}
+
+/// b==1 ==> x < 5e-5, x in [1e-5, 1]: the indicator's rhs is the
+/// lower bound 1e-5 exactly (strict side within cvt:mip:eps of it)
+TEST(CmpTolTest, StrictNearBound__indicatorAtBound) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccInd);
+  int b = t.Var(0, 1, INTEGER), x = t.Var(1e-5, 1);
+  t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(LT, x, 5e-5)) );
+  t.ConvertModel();
+  ExpectSingleIndicator(t.Backend().GetIndicatorConstraintLinLE(),
+                        b, 1, x, 1e-5);
 }
 
 /// cvt:pre:inteps from 0.5 is rejected
@@ -1363,11 +1435,11 @@ TEST(CmpTolTest, IntEpsHalf__rejected) {
 }
 
 /// b==1 ==> y < 600000000 for integer y >= 600000000: decided false
-/// (b = 0), although the floating-point margin of 6e8 (1.9e-6)
-/// exceeds cvt:pre:feastol: integer bounds and rhs are exact
+/// (b = 0), also with cvt:pre:ulps=16, whose margin at 6e8 (1.9e-6)
+/// exceeds cvt:pre:cmptol: integer bounds and rhs are exact
 TEST(CmpTolTest, LargeIntegerExact__decided) {
   mp::Env e;
-  Disj2IndTester t(e, kAccInd);
+  Disj2IndTester t(e, kAccInd, "cvt:pre:ulps=16 cvt:pre:cmptol=1e-6");
   int b = t.Var(0, 1, INTEGER);
   int y = t.Var(600000000, 600000050, INTEGER);
   t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(LT, y, 600000000)) );
@@ -1377,25 +1449,28 @@ TEST(CmpTolTest, LargeIntegerExact__decided) {
 }
 
 
-/// b==1 ==> x > 1e13 for x in [0, 1e13]: decided false with the
-/// floating-point margin of 1e13, which exceeds cvt:pre:feastol
-/// (W1F-01; before: left to the solver, whose gap cvt:mip:eps is
-/// below the spacing of doubles there)
+/// b==1 ==> x > 1e13 for x in [0, 1e13]: decided false exactly by
+/// default, and with the floating-point margin of 1e13 (cvt:pre:ulps=16),
+/// which exceeds cvt:pre:cmptol (W1F-01: a margin above the tolerance
+/// left it to the solver, whose gap cvt:mip:eps is below the spacing
+/// of doubles there)
 TEST(CmpTolTest, BigRhs__decidedWithFPMargin) {
+  for (auto opt: {"", "cvt:pre:ulps=16 cvt:pre:cmptol=1e-6"}) {
   mp::Env e;
-  Disj2IndTester t(e, kAccInd);
+  Disj2IndTester t(e, kAccInd, opt);
   int b = t.Var(0, 1, INTEGER), x = t.Var(0, 1e13);
   t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(mp::expr::GT, x, 1e13)) );
   t.ConvertModel();
-  EXPECT_EQ(0.0, t.Backend().ub(b));
-  EXPECT_EQ(0, t.Backend().NumIndicators());
+  EXPECT_EQ(0.0, t.Backend().ub(b)) << opt;
+  EXPECT_EQ(0, t.Backend().NumIndicators()) << opt;
+  }
 }
 
 /// b==1 ==> x >= 1000 at x <= 10 is decided false also with
-/// cvt:pre:feastol=1e-12, below the floating-point margin of 1000
+/// cvt:pre:cmptol=1e-12, below the floating-point margin of 1000
 /// (W1F-07; before: passed to the solver)
-TEST(CmpTolTest, FarFromRhs__decidedAtSmallFeastol) {
-  for (auto opt: {"", "cvt:pre:feastol=1e-12"}) {
+TEST(CmpTolTest, FarFromRhs__decidedAtSmallCmptol) {
+  for (auto opt: {"", "cvt:pre:cmptol=1e-12 cvt:pre:ulps=16"}) {
     mp::Env e;
     Disj2IndTester t(e, kAccInd, opt);
     int b = t.Var(0, 1, INTEGER), x = t.Var(0, 10);
@@ -1407,12 +1482,12 @@ TEST(CmpTolTest, FarFromRhs__decidedAtSmallFeastol) {
 }
 
 /// b==1 ==> y >= 1e15 for integer y in [1e15-2, 1e15-1]: decided
-/// false. The floating-point margin of 1e15 is 2, so d = m would
-/// decide it TRUE; integer bodies with an integral rhs keep
-/// d = cvt:pre:feastol
+/// false, by default and with cvt:pre:ulps=16. Its margin at 1e15
+/// would be 2 (capped at 0.25 now); integer bodies with an integral
+/// rhs keep d = cvt:pre:cmptol anyway
 TEST(CmpTolTest, HugeIntegerRhs__notDecidedByFPMargin) {
   mp::Env e;
-  Disj2IndTester t(e, kAccInd);
+  Disj2IndTester t(e, kAccInd, "cvt:pre:ulps=16");
   int b = t.Var(0, 1, INTEGER);
   int y = t.Var(1e15 - 2, 1e15 - 1, INTEGER);
   t.Add( t.Bin(OR, t.Cmp(NE, b, 1), t.Cmp(GE, y, 1e15)) );
