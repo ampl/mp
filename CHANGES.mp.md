@@ -3,6 +3,13 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix (since 20261029): a piecewise-linear term whose argument lies
+  entirely beyond its last breakpoint (or before its first one), by
+  bounds known from linear constraints, for example `<<0,5; 1,-1,1>> x`
+  with `x >= 10` as a constraint, made the model infeasible with native
+  SOS2 (SCIP, COPT, or *acc:pl=0*), or failed with "PLInfBound"
+  otherwise. The term is now converted as the linear function of that
+  end segment.
 - Fix (since 4.2.0): with *cvt:pre:disj2ind* (default), the conversion
   time of a wide disjunction or reified conjunction, such as
   `exists {i in 1..N} x[i] >= 5` or `z = 1 <==> forall {i in 1..N}

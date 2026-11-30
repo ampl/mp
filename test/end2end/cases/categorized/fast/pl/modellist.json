@@ -318,5 +318,72 @@
     "values": {
       "x": 6
     }
+  },
+  {
+    "name" : "pl_end_ray_01",
+    "objective" : 0,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0
+    },
+    "comment": "Argument beyond the last breakpoint by a linear constraint: the PL term is redefined as its end segment (before: native SOS2 fixed x at the breakpoint, infeasible)",
+    "values": {
+      "x": 10
+    }
+  },
+  {
+    "name" : "pl_end_ray_01 acc:pl=0",
+    "files" : ["pl_end_ray_01.mod"],
+    "objective" : 0,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0,
+        "mp_options": "acc:pl=0"
+    },
+    "values": {
+      "x": 10
+    }
+  },
+  {
+    "name" : "pl_end_ray_02",
+    "objective" : -4,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0
+    },
+    "comment": "As pl_end_ray_01 in the objective (before: PLInfBound error without native SOS2)",
+    "values": {
+      "x": 6
+    }
+  },
+  {
+    "name" : "pl_end_ray_02 acc:pl=0 acc:sos2=0",
+    "files" : ["pl_end_ray_02.mod"],
+    "objective" : -4,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0,
+        "mp_options": "acc:pl=0 acc:sos2=0"
+    },
+    "values": {
+      "x": 6
+    }
+  },
+  {
+    "name" : "pl_end_ray_03",
+    "objective" : -10,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0
+    },
+    "comment": "Mirror of pl_end_ray_01: argument before the first breakpoint (before: infeasible or PLInfBound)",
+    "values": {
+      "x": -10
+    }
   }
 ]

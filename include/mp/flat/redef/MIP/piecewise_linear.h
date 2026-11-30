@@ -43,6 +43,8 @@ public:
 			return Context::CTX_MIX;
 		if (ConsiderConvexity(cc))
 			return cc.GetContext();          // convex case
+    if (ConsiderEndSegmentOnly())      // before rays and extension
+      return Context::CTX_MIX;
     if (i1>i0)                         // Gurobi 9 does this.
       ConsiderExtendingEndSegments();  // Bad when approximating
     ConsiderShorteningPL();
@@ -128,6 +130,29 @@ protected:
         "The MIP reformulation can violate the expression "
         "by up to this value times the feasibility tolerance.",
         GetMC().PLDomain()));
+  }
+  /// If the argument's domain lies within an end segment or its
+  /// extension (lb(x) >= second-last breakpoint, or ub(x) <= the
+  /// second one), the PL is linear there: redefine as that segment.
+  /// The domain can be known only now (bounds from linear constraints,
+  /// which AMPL writes after the nonlinear ones). Otherwise, a native
+  /// SOS2 ray made the shortening fix x at the end breakpoint (false
+  /// infeasibility), and without native SOS2 an unbounded side failed
+  /// (PLInfBound), although the function is linear there.
+  /// @return true iff redefined
+  bool ConsiderEndSegmentOnly() {
+    assert(i0 == 0 && i1 >= 2);                  // >= 3 breakpoints
+    if (GetMC().lb(x) >= points_.x_[i1-1]
+        && points_.x_[i1-1] < points_.x_[i1]) {
+      RedefineAsSegment(i1-1);
+      return true;
+    }
+    if (GetMC().ub(x) <= points_.x_[1]
+        && points_.x_[0] < points_.x_[1]) {
+      RedefineAsSegment(0);
+      return true;
+    }
+    return false;
   }
   /// See if we need to remove/shorten side segments
   void ConsiderShorteningPL() {
