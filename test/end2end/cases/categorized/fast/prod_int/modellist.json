@@ -109,5 +109,53 @@
     "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
     "options": { "mp_options": "cvt:quadcon=0 cvt:pre:boundsbest=1" },
     "objective" : 7
+  },
+  {
+    "name" : "pow_abs_odd_ctx_01",
+    "tags" : ["integer", "nonlinear"],
+    "solvers_exclude" : ["cplex"],
+    "comment": "Odd power of a mixed-sign integer expression with abs(): abs() keeps the context of the power when the power becomes products (before: redefinition could be lost on HiGHS, CPLEX, COPT). CPLEX: nonconvex (see the linearized entry)",
+    "objective" : -5
+  },
+  {
+    "name" : "pow_abs_odd_ctx_01 linearized",
+    "files" : ["pow_abs_odd_ctx_01.mod"],
+    "tags" : ["integer"],
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : -5
+  },
+  {
+    "name" : "pow_abs_odd_ctx_01 intprodbits=0",
+    "files" : ["pow_abs_odd_ctx_01.mod"],
+    "tags" : ["integer", "nonlinear"],
+    "solvers_exclude" : ["cplex"],
+    "comment": "As pow_abs_odd_ctx_01 without exact integer products (old behavior)",
+    "options": { "mp_options": "cvt:mip:intprodbits=0" },
+    "objective" : -5
+  },
+  {
+    "name" : "pow_abs_odd_ctx_02",
+    "tags" : ["integer", "nonlinear"],
+    "solvers_exclude" : ["cplex"],
+    "comment": "Odd power of a nonpositive integer expression with abs(): both factors of the product keep their signs. CPLEX: nonconvex (see the linearized entry)",
+    "objective" : -2
+  },
+  {
+    "name" : "pow_abs_odd_ctx_02 linearized",
+    "files" : ["pow_abs_odd_ctx_02.mod"],
+    "tags" : ["integer"],
+    "solvers_exclude" : ["knitro", "knitromp", "gecode", "ilogcp"],
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "objective" : -2
+  },
+  {
+    "name" : "pow_abs_odd_ctx_02 intprodbits=0",
+    "files" : ["pow_abs_odd_ctx_02.mod"],
+    "tags" : ["integer", "nonlinear"],
+    "solvers_exclude" : ["cplex"],
+    "comment": "As pow_abs_odd_ctx_02 without exact integer products (old behavior)",
+    "options": { "mp_options": "cvt:mip:intprodbits=0" },
+    "objective" : -2
   }
 ]

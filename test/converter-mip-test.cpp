@@ -1543,3 +1543,40 @@ TEST(ProductCtxTest, SquareOfAbs__converts) {
   t.Add( t.CmpE(GE, sq, 5) );
   EXPECT_NO_THROW(t.ConvertModel());
 }
+
+/// (-abs(x))^3 >= -8 for integer x: the cube becomes the product
+/// v * v^2 of the nonpositive v = -abs(x) and the nonnegative v^2.
+/// Each factor's partner keeps its sign, so the product is monotone
+/// in both, and abs() keeps its one-sided context.
+/// Before (W1 F-03): "Part of expression redefinition could be lost"
+TEST(ProductCtxTest, OddPowerOfNonposAbs__converts) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-5, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto v = m.MakeUnary(mp::expr::MINUS,
+                       m.MakeUnary(mp::expr::ABS, m.MakeVariable(x)));
+  auto cube = m.MakeBinary(mp::expr::POW, v, m.MakeNumericConstant(3.0));
+  t.Minimize( m.MakeVariable(x) );
+  t.Add( t.CmpE(GE, cube, -8) );
+  EXPECT_NO_THROW(t.ConvertModel());
+}
+
+/// (abs(x)-3)^3 >= 2 for integer x: v = abs(x)-3 changes sign.
+/// The cube is monotone in v, so abs() is converted for one direction;
+/// the factor v^2 of v * v^2, which needs v in both directions,
+/// takes a copy of v. Before (W1 F-03): "redefinition could be lost"
+TEST(ProductCtxTest, OddPowerOfMixedAbs__converts) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-5, 5, INTEGER);
+  auto& m = t.GetModel();
+  auto v = m.MakeBinary(mp::expr::SUB,
+                        m.MakeUnary(mp::expr::ABS, m.MakeVariable(x)),
+                        m.MakeNumericConstant(3.0));
+  auto cube = m.MakeBinary(mp::expr::POW, v, m.MakeNumericConstant(3.0));
+  t.Minimize( m.MakeVariable(x) );
+  t.Add( t.CmpE(GE, cube, 2) );
+  EXPECT_NO_THROW(t.ConvertModel());
+}
+

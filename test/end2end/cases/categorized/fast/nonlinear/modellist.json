@@ -1108,5 +1108,24 @@
     "comment": "As signpow_07_defvar without signpow() recognition",
     "options": { "mp_options": "cvt:pre:signpow=0" },
     "objective" : -6
+  },
+  {
+    "name" : "pow_var_abs_ctx_01",
+    "tags" : ["continuous", "nonlinear"],
+    "solvers_exclude" : ["cplex"],
+    "comment": "x^y, x >= 1, exponent of mixed sign with abs(): the product y*log(x) is monotone in y, which keeps the context of the power (before: redefinition could be lost on HiGHS, CPLEX, COPT). Piecewise-linear exp/log: absolute tolerance. CPLEX: nonconvex (see the next entry)",
+    "values": {
+      "if abs(_obj[1]+3.585786)<=0.05 then 1 else 0": 1
+    }
+  },
+  {
+    "name" : "pow_var_abs_ctx_01 linearized",
+    "files" : ["pow_var_abs_ctx_01.mod"],
+    "tags" : ["continuous", "nonlinear"],
+    "solvers" : ["cplex"],
+    "options": { "mp_options": "acc:quadle=0 acc:quadge=0 acc:quadeq=0" },
+    "values": {
+      "if abs(_obj[1]+3.585786)<=0.05 then 1 else 0": 1
+    }
   }
 ]

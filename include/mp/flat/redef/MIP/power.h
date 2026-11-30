@@ -69,12 +69,30 @@ protected:
               std::floor(pwr/2.0);
       auto pwr2 = pwr-pwr1;
       assert(pwr2>0.0);
-      arg1 = GetMC().AssignResultVar2Args(
-            PowConstExpConstraint{ {arg}, DblParamArray1{pwr1} });
-      arg2 = GetMC().AssignResultVar2Args(
-            PowConstExpConstraint{ {arg}, DblParamArray1{pwr2} });
+      arg1 = SubPower(arg, pwr1, pwr);
+      arg2 = SubPower(arg, pwr2, pwr);
     }
     return { arg1, arg2 };
+  }
+
+  /// x^p, a factor of x^pwr.
+  /// An odd power is monotone in x, and x has the context which
+  /// the power gave it. If x can change sign, its even subpower
+  /// needs x in both directions; that would widen the context of
+  /// x's own expression (e.g., abs(u)-3), which can already be
+  /// converted for one direction ("redefinition could be lost").
+  /// So the even subpower takes a copy of x, linked by an equality.
+  int SubPower(int x, double p, double pwr) {
+    auto& mc = GetMC();
+    if (!mc.is_integer_value(pwr / 2.0) && mc.is_integer_value(p / 2.0)
+        && mc.HasActiveOrInactiveInitExpression(x)
+        && mc.lb(x) < 0.0 && mc.ub(x) > 0.0) {
+      const int x1 = int( mc.AddVar(mc.lb(x), mc.ub(x), mc.var_type(x)) );
+      mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {x1, x} }, {0.0} ) );
+      x = x1;
+    }
+    return mc.AssignResultVar2Args(
+          PowConstExpConstraint{ {x}, DblParamArray1{p} });
   }
 
   /// Convert into products r = x^pwr1 * x^pwr2 (MulConstraint),

@@ -451,26 +451,31 @@ public:
   }
 
   /// Propagate context \a ctx of coef*x*y into x and y.
-  /// The product is monotone in each factor only if both factors
-  /// keep their signs; mixed context otherwise.
+  /// The product is monotone in a factor whose partner keeps
+  /// its sign: increasing if the partner is >= 0, decreasing
+  /// if it is <= 0. A factor whose partner can change sign
+  /// gets the mixed context. The bounds deciding this are
+  /// registered (IfLbForCtx(), IfUbForCtx()).
+  /// For x==y (a square) this gives the PowConstExp rule.
   void PropagateResult2Product(double coef, int x, int y, Context ctx) {
     if (0.0==coef)
       return;
-    auto ctx12 = (coef>0.0) ? +ctx : -ctx;
-    if (ctx12.IsMixed()) {
-      // nothing to decide
-    } else if (MPCD( lb(x) ) >= 0.0 && MPCD( lb(y) ) >= 0.0) {
-      IfLbForCtx(x, 0.0);          // leave as is
-      IfLbForCtx(y, 0.0);
-    } else if (MPCD( ub(x) ) <= 0.0 && MPCD( ub(y) ) <= 0.0) {
-      IfUbForCtx(x, 0.0);
-      IfUbForCtx(y, 0.0);
-      ctx12 = -ctx12;
-    } else // Propagate mixed if not decidable, otherwise we miss some cases
-      ctx12 = Context::CTX_MIX;
-    MPD( PropagateResultOfInitExpr(x, ctx12) );
+    const auto ctx12 = (coef>0.0) ? +ctx : -ctx;
+    MPD( PropagateResultOfInitExpr(x, FactorContext(y, ctx12)) );
     if (x!=y)
-      MPD( PropagateResultOfInitExpr(y, ctx12) );
+      MPD( PropagateResultOfInitExpr(y, FactorContext(x, ctx12)) );
+  }
+
+  /// Context of a factor in a product with context \a ctx,
+  /// given its \a partner factor
+  Context FactorContext(int partner, Context ctx) {
+    if (ctx.IsMixed())
+      return ctx;                    // nothing to decide
+    if (IfLbForCtx(partner, 0.0))
+      return +ctx;
+    if (IfUbForCtx(partner, 0.0))
+      return -ctx;
+    return Context::CTX_MIX;        // not decidable
   }
 
   /// Whether v >= c, for deciding a context, by the best-known
