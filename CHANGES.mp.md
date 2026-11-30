@@ -3,6 +3,10 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix: the recognition of signed powers (*cvt:pre:signpow*, used by
+  Gurobi) dropped the coefficient of a square factor, as in
+  `sqrt(4*x^2)*x` or `3*abs(u)*abs(u)*u`, which gave a wrong optimum.
+  Such factors are now kept as they are.
 - Fix: when a product of continuous variables `x*y` was linearized
   through squares (HiGHS, or *cvt:quadcon=0*, or *acc:quad...=0*),
   a square also used in a constraint of one direction, such as

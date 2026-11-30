@@ -243,7 +243,8 @@ protected:
     } else {                     // not a variable
       if (!term0.constant_term()   // simple case: abs(x)*abs(x)
           && term0.GetLinTerms().empty()  // can be out-mult'd from
-          && 1==term0.GetQPTerms().size()) {     // abs(x)^2
+          && 1==term0.GetQPTerms().size()      // abs(x)^2
+          && 1.0==term0.GetQPTerms().coef(0)) { // c*abs(x)^2 stays a factor
         auto x = term0.GetQPTerms().var1(0);
         if (x == term0.GetQPTerms().var2(0)) {
           return
@@ -275,7 +276,8 @@ protected:
     } else {                     // not a variable
       if (!term0.constant_term()   // simple case: x*x
           && term0.GetLinTerms().empty()  // can be out-mult'd from x^2
-          && 1==term0.GetQPTerms().size()) {
+          && 1==term0.GetQPTerms().size()
+          && 1.0==term0.GetQPTerms().coef(0)) {  // c*x^2 stays a factor
         auto x = term0.GetQPTerms().var1(0);
         if (x == term0.GetQPTerms().var2(0)) {
           ConsiderSignpowSimpleArg(iTerm, x, 2.0);
@@ -330,7 +332,8 @@ protected:
             resvar2)) {                // x^2 can be outmultiplied
       if (!pConQFC2->constant_term()   // @todo: (x+4)^2 etc.
           && pConQFC2->GetLinTerms().empty() // -recognize x^2+8x+16?
-          && 1==pConQFC2->GetQPTerms().size()) {
+          && 1==pConQFC2->GetQPTerms().size()
+          && 1.0==pConQFC2->GetQPTerms().coef(0)) { // @todo c*x*x, c>0
         auto x = pConQFC2->GetQPTerms().var1(0);
         if (x == pConQFC2->GetQPTerms().var2(0)) {
           AddSignpowAbsPowArg(iTerm, x, pow1);

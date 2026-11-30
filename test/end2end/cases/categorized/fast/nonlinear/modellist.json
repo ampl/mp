@@ -1076,5 +1076,37 @@
     "tags" : ["continuous", "quadraticnonconvex"],
     "comment": "The same product in the maximized objective and in a constraint bounded above: passed as an expression, it needs both directions (before: 0 at a violating point on SCIP)",
     "objective" : -0.97
+  },
+  {
+    "name" : "signpow_06_coef",
+    "tags" : ["continuous", "nonlinear"],
+    "solvers_exclude" : ["highs", "cplex"],
+    "comment": "signpow() recognition keeps the coefficients of squares, sqrt(4*x^2) and y^2/2 (before: -1.25 on Gurobi). HiGHS: MIQP; CPLEX: nonconvex",
+    "objective" : -1.90894038
+  },
+  {
+    "name" : "signpow_06_coef signpow=0",
+    "files" : ["signpow_06_coef.mod"],
+    "tags" : ["continuous", "nonlinear"],
+    "solvers" : ["gurobi"],
+    "comment": "As signpow_06_coef without signpow() recognition",
+    "options": { "mp_options": "cvt:pre:signpow=0" },
+    "objective" : -1.90894038
+  },
+  {
+    "name" : "signpow_07_defvar",
+    "tags" : ["continuous", "nonlinear"],
+    "solvers_exclude" : ["highs", "cplex"],
+    "comment": "signpow() recognition through a defined variable 3*abs(u)*abs(u) (before: 0 on Gurobi). HiGHS: MIQP; CPLEX: nonconvex",
+    "objective" : -6
+  },
+  {
+    "name" : "signpow_07_defvar signpow=0",
+    "files" : ["signpow_07_defvar.mod"],
+    "tags" : ["continuous", "nonlinear"],
+    "solvers" : ["gurobi"],
+    "comment": "As signpow_07_defvar without signpow() recognition",
+    "options": { "mp_options": "cvt:pre:signpow=0" },
+    "objective" : -6
   }
 ]
