@@ -2,10 +2,6 @@ Summary of recent updates to CP-SAT for AMPL
 ============================================
 
 ## unreleased
-- Fix: a value at a distance of exactly 0.25 from an integer, possible
-  above about 2^47 (for example, the bound `x <= 2^50 + 0.75`), was taken
-  as that integer, contrary to the rule below; a point violating the
-  model could be returned.
 - Fix: with a fractional objective, such as one with coefficients
   around 1e-6, the solve could stop early and report a suboptimal
   solution as optimal: CP-SAT's default absolute gap 1e-4 applied.
