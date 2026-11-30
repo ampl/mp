@@ -1133,5 +1133,13 @@
     "values": {
       "if abs(_obj[1]+3.585786)<=0.05 then 1 else 0": 1
     }
+  },
+  {
+    "name" : "nlcon_defvar_reuse_01",
+    "tags" : ["continuous", "nonlinear"],
+    "comment": "A defined variable that stays a variable, and a constraint repeating its expression: solvers receiving expressions keep the constraint (before: 13.8821 at a violating point on SCIP and MP2NL). Piecewise-linear sin etc.: absolute tolerance",
+    "values": {
+      "if abs(_obj[1]-8.70133)<=0.05 then 1 else 0": 1
+    }
   }
 ]
