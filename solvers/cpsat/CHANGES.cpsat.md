@@ -2,6 +2,10 @@ Summary of recent updates to CP-SAT for AMPL
 ============================================
 
 ## unreleased
+- Fix: with a fractional objective, such as one with coefficients
+  around 1e-6, the solve could stop early and report a suboptimal
+  solution as optimal: CP-SAT's default absolute gap 1e-4 applied.
+  *mip:gapabs* now defaults to 0.
 - Fix: each solve took up to 0.5 seconds longer than the solver itself
   (for example, 0.6 s instead of 0.1 s for a trivial model), also each
   pass of a multi-objective solve.

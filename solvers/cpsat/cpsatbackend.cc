@@ -518,6 +518,11 @@ void CpsatBackend::FinishOptionParsing() {
   d->params.set_log_search_progress(
         toStdout || !storedOptions_.logFile_.empty());
   d->params.set_log_to_stdout(toStdout);
+  // CP-SAT's default absolute gap 1e-4 does not matter for an integer
+  // objective, but stops a fractional one (e.g., coefficients 1e-6)
+  // early, reported as optimal: default 0 unless mip:gapabs is set
+  if (!d->params.has_absolute_gap_limit())
+    d->params.set_absolute_gap_limit(0.0);
   if (!storedOptions_.params_.empty()) {
     if (!google::protobuf::TextFormat::MergeFromString(
           storedOptions_.params_, &d->params))
@@ -612,7 +617,8 @@ void CpsatBackend::InitCustomOptions() {
 
   AddSolverOption("mip:gapabs mipgapabs",
       "Absolute gap between the best objective and the best bound "
-      "at which to stop (default 1e-4).",
+      "at which to stop (default 0; CP-SAT's own default 1e-4 could "
+      "stop early with fractional objective coefficients).",
       "absolute_gap_limit", 0.0, DBL_MAX);
 
   AddSolverOption("pre:solve presolve",
