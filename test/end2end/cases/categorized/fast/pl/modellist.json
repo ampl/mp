@@ -385,5 +385,18 @@
     "values": {
       "x": -10
     }
+  },
+  {
+    "name" : "pl_end_ray_04",
+    "objective" : -5,
+    "tags" : ["linear", "continuous", "plinear"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0
+    },
+    "comment": "Argument from exactly the second-last breakpoint on: the boundary case of pl_end_ray_01",
+    "values": {
+      "x": 5
+    }
   }
 ]

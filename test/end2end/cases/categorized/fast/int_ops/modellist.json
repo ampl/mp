@@ -351,6 +351,7 @@
   },
   {
     "name": "cpsat_frac_obj_gap",
+    "solvers": ["cpsat"],
     "tags": ["integer"],
     "comment": "Fractional objective with coefficients around 1e-6: the default absolute gap is 0 (before, CP-SAT: 8.2e-5 reported as optimal)",
     "values": {
