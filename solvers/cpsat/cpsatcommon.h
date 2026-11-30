@@ -34,26 +34,24 @@ constexpr double kCpsatIntTol = 1e-9;
 constexpr double kCpsatIntUlps = 4.0;
 
 /// Upper limit of the tolerance: a value ending in .5 is never taken as an
-/// integer, and a bound is never moved outward by 0.25 or more. From 2^51
-/// (spacing 0.5) only exact integers pass; from 2^52 every double is one.
+/// integer, and a bound is never moved outward by 0.25 or more. From 2^50
+/// (spacing 0.25) only exact integers pass; from 2^52 every double is one.
 constexpr double kCpsatIntMaxTol = 0.25;
 
-/// Is \a v closer than \a abs_tol to an integer, or an integer?
-/// Strict, so that the cap kCpsatIntMaxTol (0.25) is excluded:
-/// 2^50 + 0.75 is not taken as 2^50 + 1.
+/// Is \a v within \a abs_tol of an integer?
 inline bool IsInteger(double v, double abs_tol = kCpsatIntTol) {
-  const double d = std::fabs(v - std::round(v));
-  return d < abs_tol || 0.0 == d;
+  return std::fabs(v - std::round(v)) <= abs_tol;
 }
 
 /// Integrality tolerance for a finite \a v:
-/// max(1e-9, min(4 ulp(v), 0.25)).
+/// max(1e-9, min(4 ulp(v), the largest double below 0.25)).
 inline double IntegerTolerance(double v) {
   const double a = std::fabs(v);
   const double ulp =
       std::nextafter(a, std::numeric_limits<double>::infinity()) - a;
-  return std::max(kCpsatIntTol,
-                  std::min(kCpsatIntUlps * ulp, kCpsatIntMaxTol));
+  return std::max(kCpsatIntTol,           // the cap itself is excluded
+                  std::min(kCpsatIntUlps * ulp,
+                           std::nextafter(kCpsatIntMaxTol, 0.0)));
 }
 
 /// Is \a v an integer value, up to IntegerTolerance()? The one rule for
