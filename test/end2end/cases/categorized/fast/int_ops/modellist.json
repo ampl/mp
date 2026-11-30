@@ -338,5 +338,23 @@
     "comment": "round_bnd_fp_02 with integer division (2*x3 - x2) div 3: exact without any tolerance",
     "objective" : -7,
     "values": { "x2": -2, "x3": 5 }
+  },
+  {
+    "name": "cpsat_quarter_ub",
+    "solvers": ["cpsat"],
+    "tags": ["integer"],
+    "comment": "Row bound 2^50 + 0.75: a distance of 0.25 from an integer is not within the integrality tolerance (before: x = 2^50 + 1)",
+    "options": { "presolve": 0 },
+    "values": {
+      "if x = 1125899906842624 then 1 else 0": 1
+    }
+  },
+  {
+    "name": "cpsat_frac_obj_gap",
+    "tags": ["integer"],
+    "comment": "Fractional objective with coefficients around 1e-6: the default absolute gap is 0 (before, CP-SAT: 8.2e-5 reported as optimal)",
+    "values": {
+      "if abs(_obj[1]-9.3e-5)<=1e-9 then 1 else 0": 1
+    }
   }
 ]
