@@ -38,9 +38,12 @@ constexpr double kCpsatIntUlps = 4.0;
 /// (spacing 0.5) only exact integers pass; from 2^52 every double is one.
 constexpr double kCpsatIntMaxTol = 0.25;
 
-/// Is \a v within \a abs_tol of an integer?
+/// Is \a v closer than \a abs_tol to an integer, or an integer?
+/// Strict, so that the cap kCpsatIntMaxTol (0.25) is excluded:
+/// 2^50 + 0.75 is not taken as 2^50 + 1.
 inline bool IsInteger(double v, double abs_tol = kCpsatIntTol) {
-  return std::fabs(v - std::round(v)) <= abs_tol;
+  const double d = std::fabs(v - std::round(v));
+  return d < abs_tol || 0.0 == d;
 }
 
 /// Integrality tolerance for a finite \a v:
