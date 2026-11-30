@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <set>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -1580,3 +1581,33 @@ TEST(ProductCtxTest, OddPowerOfMixedAbs__converts) {
   EXPECT_NO_THROW(t.ConvertModel());
 }
 
+
+/// Wide disjunction and reified conjunction of comparisons: the
+/// parent of each member is validated by its recorded argument
+/// position, without scanning the parent's arguments.
+/// Before, every validation scanned them: quadratic conversion time.
+TEST(Disj2IndTest, WideChains__parentsValidatedWithoutScans) {
+  const int n = 2000;
+  for (auto kind: {mp::expr::EXISTS, mp::expr::FORALL}) {
+    mp::Env e;
+    Disj2IndTester t(e, kAccInd);
+    std::vector<int> x;
+    for (int i=0; i<n; ++i)
+      x.push_back(t.Var(0, 10));
+    int z = t.Var(0, 1, INTEGER);
+    auto& m = t.GetModel();
+    auto bld = m.BeginIteratedLogical(kind, n);
+    for (int i=0; i<n; ++i)
+      bld.AddArg( t.Cmp(mp::expr::EXISTS==kind ? GE : LE,
+                        x[i], 5.0 + i / double(n)) );
+    auto chain = m.EndIteratedLogical(bld);
+    if (mp::expr::EXISTS==kind)                     // root disjunction
+      t.Add( chain );
+    else                                // z==1 <==> forall: mixed context
+      t.Add( t.Bin(mp::expr::IFF, t.Cmp(EQ, z, 1), chain) );
+    t.ConvertModel();
+    const auto& cvt = t.GetFlatCvt();
+    EXPECT_GE(cvt.NumParentChecks(), n) << kind;
+    EXPECT_EQ(0, cvt.NumParentScans()) << kind;
+  }
+}

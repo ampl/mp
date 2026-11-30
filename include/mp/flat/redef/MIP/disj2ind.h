@@ -253,6 +253,11 @@ public:
   }
 
 
+  /// Number of parent validations (for tests)
+  long NumParentChecks() const { return n_parent_checks_; }
+  /// Number of argument scans in parent validation (for tests)
+  long NumParentScans() const { return n_parent_scans_; }
+
 protected:
   /// The final converter
   Impl& MC() { return static_cast<Impl&>(*this); }
@@ -269,28 +274,38 @@ protected:
   ////////////////////////// Parents //////////////////////////
 
   /// Record \a parent as the parent of arguments with
-  /// a defining constraint
+  /// a defining constraint, with their positions in its arguments
   template <class Args>
   void NoteParentOf(const Args& args, int parent) {
-    for (auto v: args)
-      if (MC().HasActiveOrInactiveInitExpression(v))
-        SetParent(v, parent);
+    for (int k=0; k<(int)args.size(); ++k)
+      if (MC().HasActiveOrInactiveInitExpression(args[k]))
+        SetParent(args[k], parent, k);
   }
 
-  /// Set the parent result variable of variable \a v
-  void SetParent(int v, int parent) {
-    if (v >= (int)parent_res_.size())
+  /// Set the parent result variable of variable \a v,
+  /// \a k: position of \a v in the parent's arguments
+  void SetParent(int v, int parent, int k) {
+    if (v >= (int)parent_res_.size()) {
       parent_res_.resize(std::max(v+1, MC().num_vars()), -1);
+      parent_pos_.resize(parent_res_.size(), -1);
+    }
     parent_res_[v] = parent;
+    parent_pos_[v] = k;
   }
 
   /// Validated parent of variable \a v: the result variable
-  /// of an active Or/And/Not with \a v as argument, or -1
+  /// of an active Or/And/Not with \a v as argument, or -1.
+  /// O(1) while the recorded position holds (invariants at
+  /// parent_res_): a quadratic number of argument scans
+  /// made wide disjunctions slow.
   int GetParent(int v) {
     if (v < 0 || v >= (int)parent_res_.size())
       return -1;
     const int p = parent_res_[v];
-    return p >= 0 && IsActiveParentOf(p, v) ? p : -1;
+    if (p < 0)
+      return -1;
+    ++n_parent_checks_;
+    return IsActiveParentOf(p, v) ? p : -1;
   }
 
   /// Does variable \a p have an active Or/And/Not definition
@@ -302,14 +317,27 @@ protected:
   }
 
   /// Does variable \a p have an active definition of type
-  /// \a Con with argument \a v?
+  /// \a Con with argument \a v (p = parent_res_[v])?
+  /// Checks the recorded position first. Otherwise one scan:
+  /// it updates the position, or drops the record
+  /// if \a v is no longer an argument.
   template <class Con>
   bool ArgsContain(int p, int v) {
     const auto* pc = MC().template GetActiveInitExpressionOfType<Con>(p);
     if (!pc)
       return false;
     const auto& args = pc->GetArguments();
-    return std::find(args.begin(), args.end(), v) != args.end();
+    const int k = parent_pos_[v];
+    if (0 <= k && k < (int)args.size() && args[k] == v)
+      return true;
+    ++n_parent_scans_;
+    const auto it = std::find(args.begin(), args.end(), v);
+    if (it == args.end()) {
+      parent_res_[v] = -1;              // p has one definition only
+      return false;
+    }
+    parent_pos_[v] = int(it - args.begin());
+    return true;
   }
 
   /// The disjunction on top of \a v's chain, or -1:
@@ -734,7 +762,15 @@ protected:
 
 private:
   int disj2ind_flags_ = D2I_LINEAR | D2I_QUADRATIC | D2I_UENC;
-  std::vector<int> parent_res_;   // parent result var per variable
+  /// Parent result variable per variable, and the variable's
+  /// position in the parent's arguments. Hints only, recorded
+  /// when the parent is added (its arguments are final then)
+  /// and validated before use (GetParent()):
+  /// a redefined or bridged parent is not active.
+  std::vector<int> parent_res_;
+  std::vector<int> parent_pos_;
+  long n_parent_checks_ = 0;      // validations in GetParent()
+  long n_parent_scans_ = 0;       // fallback scans in ArgsContain()
   int trigger_ = -1;              // chain item whose turn it is
   std::unordered_set<int> chain_delayed_;  // delayed for their chains
 };

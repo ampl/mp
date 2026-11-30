@@ -3,6 +3,11 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix (since 4.2.0): with *cvt:pre:disj2ind* (default), the conversion
+  time of a wide disjunction or reified conjunction, such as
+  `exists {i in 1..N} x[i] >= 5` or `z = 1 <==> forall {i in 1..N}
+  x[i] <= 5`, grew quadratically with N (about 3 seconds at N = 80000).
+  It now grows linearly.
 - Fix: the recognition of signed powers (*cvt:pre:signpow*, used by
   Gurobi) dropped the coefficient of a square factor, as in
   `sqrt(4*x^2)*x` or `3*abs(u)*abs(u)*u`, which gave a wrong optimum.
