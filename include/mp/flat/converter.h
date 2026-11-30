@@ -1652,6 +1652,29 @@ public:
     return false;
   }
 
+  /// Can the context of variable \a var matter for its conversion?
+  /// Not if it has no expression, or, unless expressions are passed
+  /// to the solver (Convert2NL(), which explicifies by context),
+  /// if it is a linear expression of variables without expressions:
+  /// a linear functional constraint becomes an equality in any context.
+  /// A one-sided context decided for such a variable (e.g., from the
+  /// sign of a product's other factor) would only make the
+  /// formulation differ, and require bounds to be submitted.
+  bool IfContextCanMatter(int var) const {
+    if (!MPCD( HasActiveOrInactiveInitExpression(var) ))
+      return false;
+    if (IfAcceptingNLOutput() && IfWantNLOutput())
+      return true;
+    const auto* plfc = MPCD( template
+        GetInitExpressionOfType<LinearFunctionalConstraint>(var) );
+    if (!plfc)
+      return true;
+    for (int v: plfc->GetAffineExpr().GetBody().vars())
+      if (MPCD( HasActiveOrInactiveInitExpression(v) ))
+        return true;
+    return false;
+  }
+
   /// Get func con context.
   /// Does not check if that's a func con,
   /// user check for != CTX_NONE

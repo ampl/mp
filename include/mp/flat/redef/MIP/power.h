@@ -84,8 +84,7 @@ protected:
   /// x's own expression (e.g., abs(u)-3), which can already be
   /// converted for one direction ("redefinition could be lost").
   /// Not needed if the power's context is mixed (so is x's), or if
-  /// x's context cannot matter: no expression, or a linear one of
-  /// plain variables.
+  /// x's context cannot matter (IfContextCanMatter()).
   bool IfCopyForEvenSubpower(const ItemType& con) {
     auto& mc = GetMC();
     const auto pwr = con.GetParameters()[0];
@@ -93,22 +92,7 @@ protected:
     return !mc.is_integer_value(pwr / 2.0)
         && !con.GetContext().IsMixed()
         && mc.lb(x) < 0.0 && mc.ub(x) > 0.0
-        && mc.HasActiveOrInactiveInitExpression(x)
-        && !IsLinearOfPlainVars(x);
-  }
-
-  /// Is \a x defined by a linear expression of variables
-  /// without expressions?
-  bool IsLinearOfPlainVars(int x) {
-    auto& mc = GetMC();
-    const auto* plfc = mc.template
-        GetInitExpressionOfType<LinearFunctionalConstraint>(x);
-    if (!plfc)
-      return false;
-    for (int v: plfc->GetArguments().GetBody().vars())
-      if (mc.HasActiveOrInactiveInitExpression(v))
-        return false;
-    return true;
+        && mc.IfContextCanMatter(x);
   }
 
   /// x^p, a factor of x^pwr; for even p of a copy of x

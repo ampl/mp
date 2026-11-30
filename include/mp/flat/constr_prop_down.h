@@ -467,10 +467,11 @@ public:
   }
 
   /// Propagate context \a ctx of a product into its factor \a x.
-  /// A factor without an expression needs no context: then the
-  /// partner's bounds are not required either (IfLbForCtx()).
+  /// A factor whose context cannot matter (IfContextCanMatter())
+  /// gets none: then the partner's bounds are not required either
+  /// (IfLbForCtx()), and the formulation stays as before.
   void PropagateResult2Factor(int x, int partner, Context ctx) {
-    if (MPCD( HasActiveOrInactiveInitExpression(x) ))
+    if (MPCD( IfContextCanMatter(x) ))
       MPD( PropagateResultOfInitExpr(x, FactorContext(partner, ctx)) );
   }
 
