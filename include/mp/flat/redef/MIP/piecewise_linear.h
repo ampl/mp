@@ -144,15 +144,25 @@ protected:
     assert(i0 == 0 && i1 >= 2);                  // >= 3 breakpoints
     if (GetMC().lb(x) >= points_.x_[i1-1]
         && points_.x_[i1-1] < points_.x_[i1]) {
+      RequireArgBounds(points_.x_[i1-1], INFINITY);
       RedefineAsSegment(i1-1);
       return true;
     }
     if (GetMC().ub(x) <= points_.x_[1]
         && points_.x_[0] < points_.x_[1]) {
+      RequireArgBounds(-INFINITY, points_.x_[1]);
       RedefineAsSegment(0);
       return true;
     }
     return false;
+  }
+  /// A redefinition as one segment relies on lo <= x <= hi:
+  /// where the hard bounds do not show it, submit the best-known
+  /// bounds of x, whatever cvt:pre:boundsbest says
+  /// (as for contexts decided by bounds, IfLbForCtx()).
+  void RequireArgBounds(double lo, double hi) {
+    if (GetMC().lb_hard(x) < lo || GetMC().ub_hard(x) > hi)
+      GetMC().GetModel().require_best_bounds_var(x);
   }
   /// See if we need to remove/shorten side segments
   void ConsiderShorteningPL() {
@@ -193,8 +203,10 @@ protected:
   bool ConsiderShortenedDegenerateCases() {
     if (points_.x_[i0] >= points_.x_[i1])   // fixed argument
       FixAtPoint(i0);
-    else if (i0+1 == i1)
+    else if (i0+1 == i1) {
+      RequireArgBounds(points_.x_[i0], points_.x_[i1]);
       RedefineAsSegment(i0);
+    }
     else
       return false;
     return true;
