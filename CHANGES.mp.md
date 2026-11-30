@@ -10,8 +10,9 @@ Summary of recent updates to the AMPL MP Library
   It now grows linearly.
 - Fix: the recognition of signed powers (*cvt:pre:signpow*, used by
   Gurobi) dropped the coefficient of a square factor, as in
-  `sqrt(4*x^2)*x` or `3*abs(u)*abs(u)*u`, which gave a wrong optimum.
-  Such factors are now kept as they are.
+  `sqrt(4*x^2)*x`, or `d*u` with a defined variable
+  `d = 3*abs(u)*abs(u)`, which gave a wrong optimum. Such factors are
+  now kept as they are.
 - Fix: when a product of continuous variables `x*y` was linearized
   through squares (HiGHS, or *cvt:quadcon=0*, or *acc:quad...=0*),
   a square also used in a constraint of one direction, such as
@@ -125,9 +126,9 @@ Summary of recent updates to the AMPL MP Library
   `(abs(u) - 3)^3 >= 2`, failed with "Part of expression redefinition
   could be lost" when linearized (HiGHS, or *acc:quad...=0*). The exact
   linearization of the product now keeps the direction its factors were
-  converted for. Also fixed is the same error, older, with such odd
-  powers on solvers taking quadratic constraints (CPLEX, COPT), and
-  with `x^(abs(u) - 3)` for `x >= 1`.
+  converted for. The same error also occurred, already before 20261029,
+  with such odd powers on solvers that accept quadratic constraints
+  (CPLEX, COPT), and with `x^(abs(u) - 3)` for `x >= 1`.
 - Starting points for continuous models (no unfixed integer variables,
   also after reformulation), and for solvers without MIP starts: incoming
   primal values (for example, from `let x := ...` or `var x := ...`)

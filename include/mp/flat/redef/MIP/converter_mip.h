@@ -2,6 +2,7 @@
 #define MP2MIP_H
 
 #include <climits>
+#include <unordered_map>
 
 #include "mp/flat/converter.h"
 #include "mp/flat/redef/MIP/redefs_mip_std.h"
@@ -501,7 +502,13 @@ public:
   /// Complementarity smoothing tolerance
   double ComplementarityCvtTol() const { return options_.complCvtEps_; }
 
+  /// Copies of variables whose squares were already converted for
+  /// another direction (SquareWithCtx()): variable -> its last copy
+  std::unordered_map<int, int>& SquareArgCopies() { return sq_arg_copies_; }
+
 private:
+  std::unordered_map<int, int> sq_arg_copies_;
+
   struct Options {
     double cmpEps_ { 1e-4 };
     int complCvt_ = 0;

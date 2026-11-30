@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cassert>
+#include <unordered_map>
 
 #include "mp/flat/redef/MIP/lin_approx.h"
 #include "mp/flat/redef/MIP/mul.h"
@@ -69,27 +70,60 @@ protected:
               std::floor(pwr/2.0);
       auto pwr2 = pwr-pwr1;
       assert(pwr2>0.0);
-      arg1 = SubPower(arg, pwr1, pwr);
-      arg2 = SubPower(arg, pwr2, pwr);
+      const bool copy_even = IfCopyForEvenSubpower(con);
+      arg1 = SubPower(arg, pwr1, copy_even);
+      arg2 = SubPower(arg, pwr2, copy_even);
     }
     return { arg1, arg2 };
   }
 
-  /// x^p, a factor of x^pwr.
+  /// Whether the even subpower of x^pwr takes a copy of x (SubPower()).
   /// An odd power is monotone in x, and x has the context which
   /// the power gave it. If x can change sign, its even subpower
   /// needs x in both directions; that would widen the context of
   /// x's own expression (e.g., abs(u)-3), which can already be
   /// converted for one direction ("redefinition could be lost").
-  /// So the even subpower takes a copy of x, linked by an equality.
-  int SubPower(int x, double p, double pwr) {
+  /// Not needed if the power's context is mixed (so is x's), or if
+  /// x's context cannot matter: no expression, or a linear one of
+  /// plain variables.
+  bool IfCopyForEvenSubpower(const ItemType& con) {
     auto& mc = GetMC();
-    if (!mc.is_integer_value(pwr / 2.0) && mc.is_integer_value(p / 2.0)
+    const auto pwr = con.GetParameters()[0];
+    const int x = con.GetArguments()[0];
+    return !mc.is_integer_value(pwr / 2.0)
+        && !con.GetContext().IsMixed()
+        && mc.lb(x) < 0.0 && mc.ub(x) > 0.0
         && mc.HasActiveOrInactiveInitExpression(x)
-        && mc.lb(x) < 0.0 && mc.ub(x) > 0.0) {
-      const int x1 = int( mc.AddVar(mc.lb(x), mc.ub(x), mc.var_type(x)) );
-      mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {x1, x} }, {0.0} ) );
-      x = x1;
+        && !IsLinearOfPlainVars(x);
+  }
+
+  /// Is \a x defined by a linear expression of variables
+  /// without expressions?
+  bool IsLinearOfPlainVars(int x) {
+    auto& mc = GetMC();
+    const auto* plfc = mc.template
+        GetInitExpressionOfType<LinearFunctionalConstraint>(x);
+    if (!plfc)
+      return false;
+    for (int v: plfc->GetArguments().GetBody().vars())
+      if (mc.HasActiveOrInactiveInitExpression(v))
+        return false;
+    return true;
+  }
+
+  /// x^p, a factor of x^pwr; for even p of a copy of x
+  /// if \a copy_even (see IfCopyForEvenSubpower()).
+  /// One copy per argument, linked by an equality.
+  int SubPower(int x, double p, bool copy_even) {
+    auto& mc = GetMC();
+    if (copy_even && mc.is_integer_value(p / 2.0)) {
+      auto it = arg_copies_.find(x);
+      if (arg_copies_.end() == it) {
+        const int x1 = int( mc.AddVar(mc.lb(x), mc.ub(x), mc.var_type(x)) );
+        mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {x1, x} }, {0.0} ) );
+        it = arg_copies_.emplace(x, x1).first;
+      }
+      x = it->second;
     }
     return mc.AssignResultVar2Args(
           PowConstExpConstraint{ {x}, DblParamArray1{p} });
@@ -128,6 +162,9 @@ protected:
 
   /// Reuse the stored ModelConverter
   using Base::GetMC;
+
+private:
+  std::unordered_map<int, int> arg_copies_;   // see SubPower()
 };
 
 

@@ -120,22 +120,32 @@ LinTerms ProductByBinaryExpansion(
 /// The map can return a square stored before, e.g., the user's x^2
 /// bounded from above. If that one is already converted for another
 /// direction (piecewise-linearly), its context cannot be widened:
-/// then square a copy of \a v.
+/// then square a copy of \a v, linked by an equality. The copy is
+/// reused (mc.SquareArgCopies()); if its square is in conflict too,
+/// a further copy is made.
 template <class MC>
 int SquareWithCtx(MC& mc, int v, Context ctx) {
-  PowConstExpConstraint sq{ VarArray1{v}, {2.0} };
-  int r = mc.AssignResultVar2Args(PowConstExpConstraint(sq));
-  if (!mc.HasActiveOrInactiveInitExpression(r))   // e.g., fixed
-    return r;
-  if (!mc.IsBridgingToBeConsidered(mc.GetInitExpression(r))
-      && !ctx.IsSubsetOf(mc.GetInitExprContext(r))) {
-    const int v1 = int( mc.AddVar(mc.lb(v), mc.ub(v), mc.var_type(v)) );
-    mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {v1, v} }, {0.0} ) );
-    r = mc.AssignResultVar2Args(
-          PowConstExpConstraint{ VarArray1{v1}, {2.0} });
+  for (;;) {
+    const int r = mc.AssignResultVar2Args(
+          PowConstExpConstraint{ VarArray1{v}, {2.0} });
+    if (!mc.HasActiveOrInactiveInitExpression(r))   // e.g., fixed
+      return r;
+    if (mc.IsBridgingToBeConsidered(mc.GetInitExpression(r))
+        || ctx.IsSubsetOf(mc.GetInitExprContext(r))) {
+      mc.AddInitExprContext_NoProp(r, ctx);
+      return r;
+    }
+    auto& copies = mc.SquareArgCopies();
+    auto it = copies.find(v);
+    if (copies.end() != it) {
+      v = it->second;                    // check the copy's square
+    } else {
+      const int v1 = int( mc.AddVar(mc.lb(v), mc.ub(v), mc.var_type(v)) );
+      mc.AddConstraint( LinConEQ( { {1.0, -1.0}, {v1, v} }, {0.0} ) );
+      copies[v] = v1;
+      v = v1;
+    }
   }
-  mc.AddInitExprContext_NoProp(r, ctx);
-  return r;
 }
 
 /// c*x*y -> 0.5*c((x+y)^2-x^2-y^2):
