@@ -14,6 +14,16 @@ Summary of recent updates to the AMPL MP Library
   previous order. The new diagnostic option *cvt:chk:latectx=1* warns
   with the number of directions that arrived for items already
   converted for a narrower one.
+- When quadratic constraints are linearized (HiGHS, or
+  *cvt:quadcon=0*, or *acc:quad...=0*), products `x*y` of variables
+  in constraints, in nested expressions such as `abs(x*y)` or
+  `(y-x^2)^2`, and in a quadratic objective not passed to the solver,
+  are now replaced by new variables when the model is read
+  (*cvt:mip:mulflat*, default 15). A square used both by such a
+  product and elsewhere, as `x^2` in `x*y + x^2 <= 1`, is then
+  approximated once for both directions, instead of a second time
+  for a copy of `x`. *cvt:mip:mulflat=0* restores the
+  previous behavior; its bits select the parts of the change.
 - Fix (since 20261029): a piecewise-linear term whose argument lies
   entirely beyond its last breakpoint (or before its first one), by
   bounds known from linear constraints, for example `<<0,5; 1,-1,1>> x`

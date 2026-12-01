@@ -97,8 +97,13 @@ public:
   /// Can the result variable \a v of QFC \a qfc be inlined:
   /// CanBeEliminated() and the fill of its quadratic part
   /// within cvt:pre:aggquadfill.
+  /// Not when quadratic constraints are linearized
+  /// (cvt:mip:mulflat bit 4): a linear row created by a conversion
+  /// would become a quadratic row, linearized after the items
+  /// converted before it, once per such row.
   bool CanInline(int v, const QuadraticFunctionalConstraint& qfc) const {
-    return CanBeEliminated(v)
+    return !MPCD( IfMulFlatAnyCtx(4) )
+        && CanBeEliminated(v)
         && IfFillWithin(v, qfc.GetQuadExpr().GetBody().GetQPTerms().size(),
                         MPCD( QuadFillLimit() ));
   }

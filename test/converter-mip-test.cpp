@@ -1602,8 +1602,9 @@ TEST(ProductCtxTest, OddPowerOfMixedAbs__converts) {
 template <int fullsweep>
 void TwoProductsOppositeSenses(int& n_late, int& n_pow) {
   mp::Env e;
-  Disj2IndTester t(e, kAccLinear,
-                   fullsweep ? "cvt:fullsweep=1" : "cvt:fullsweep=0");
+  Disj2IndTester t(e, kAccLinear,        // products as before
+                   fullsweep ? "cvt:fullsweep=1 cvt:mip:mulflat=0"
+                             : "cvt:fullsweep=0 cvt:mip:mulflat=0");
   int x = t.Var(0, 2), y = t.Var(0, 2), z = t.Var(0, 2);
   t.Add( t.CmpE(LE, t.BinN(mp::expr::MUL, x, y), 1) );
   t.Add( t.CmpE(GE, t.BinN(mp::expr::MUL, x, z), 0.5) );
@@ -1620,6 +1621,138 @@ TEST(ConvLoopTest, FullSweep__squareSharedByOppositeRows) {
   EXPECT_EQ(0, n_late1);
   EXPECT_LT(0, n_late0);            // the test detects the old order
   EXPECT_LT(n_pow1, n_pow0);        // fewer squares without the copy
+}
+
+
+/// Results of conversion with cvt:mip:mulflat=0/1
+struct MulFlatResult {
+  int n_late, n_pow, n_mul, n_ifthen;
+};
+
+/// Convert a model built by \a build with cvt:mip:mulflat=\a mulflat
+template <class Build>
+MulFlatResult ConvertMulFlat(int mulflat, Build build,
+                             const char* opts="") {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear,
+                   ("cvt:mip:mulflat=" + std::to_string(mulflat)
+                    + ' ' + opts).c_str());
+  build(t);
+  t.ConvertModel();
+  return { t.GetFlatCvt().GetNumLateContexts(),
+           t.NumUsed<mp::PowConstExpConstraint>(),
+           t.NumUsed<mp::MulConstraint>(),
+           t.NumUsed<mp::IfThenConstraint>() };
+}
+
+/// x*y + x^2  for variables x, y
+mp::NumericExpr ProdPlusSquare(Disj2IndTester& t, int x, int y) {
+  auto& m = t.GetModel();
+  return m.MakeBinary(mp::expr::ADD, t.BinN(mp::expr::MUL, x, y),
+                      m.MakeBinary(mp::expr::POW, m.MakeVariable(x),
+                                   m.MakeNumericConstant(2.0)));
+}
+
+/// x*y + x^2 <= 1, an algebraic constraint (as from an NL file).
+/// The user's x^2 is bounded from above; the product, linearized
+/// as ((x+y)^2-x^2-y^2)/2, needs x^2 bounded from below.
+/// With cvt:mip:mulflat=1, the product is r = x*y at flattening,
+/// and x^2 gets both contexts before it is converted. With 0 (the
+/// behavior before), the quadratic row is linearized after x^2 was
+/// converted for one direction, so the product squares a copy of x.
+TEST(MulFlatTest, ProductAndSquareInRow__noLateContext) {
+  auto build = [](Disj2IndTester& t) {
+    int x = t.Var(-2, 2), y = t.Var(-2, 2);
+    t.AddAlg(ProdPlusSquare(t, x, y), -INFINITY, 1);
+    t.Minimize( t.GetModel().MakeVariable(x) );
+  };
+  auto r1 = ConvertMulFlat(1, build), r0 = ConvertMulFlat(0, build);
+  EXPECT_EQ(0, r1.n_late);
+  EXPECT_EQ(1, r1.n_mul);
+  EXPECT_LT(0, r0.n_late);           // the test detects the old order
+  EXPECT_EQ(0, r0.n_mul);
+  EXPECT_EQ(3, r1.n_pow);            // x^2, y^2, (x+y)^2
+  EXPECT_LT(r1.n_pow, r0.n_pow);     // and the copy's square
+}
+
+/// The same terms in a quadratic objective not passed to the solver
+/// (cvt:quadobj=0 is the default for this backend)
+TEST(MulFlatTest, ProductAndSquareInObjective__noLateContext) {
+  auto build = [](Disj2IndTester& t) {
+    int x = t.Var(-2, 2), y = t.Var(-2, 2);
+    t.Minimize( ProdPlusSquare(t, x, y) );
+  };
+  auto r1 = ConvertMulFlat(1, build), r0 = ConvertMulFlat(0, build);
+  EXPECT_EQ(0, r1.n_late);
+  EXPECT_EQ(1, r1.n_mul);
+  EXPECT_LT(0, r0.n_late);
+}
+
+/// b*x + x*x >= -3 for a binary b: b*x is an if-then as before,
+/// x*x is the square x^2; no product remains
+TEST(MulFlatTest, BinaryFactorAndSelfProduct) {
+  auto build = [](Disj2IndTester& t) {
+    int b = t.Var(0, 1, INTEGER), x = t.Var(-2, 2);
+    auto& m = t.GetModel();
+    t.AddAlg(m.MakeBinary(mp::expr::ADD, t.BinN(mp::expr::MUL, b, x),
+                          t.BinN(mp::expr::MUL, x, x)), -3, INFINITY);
+    t.Minimize( m.MakeVariable(x) );
+  };
+  auto r1 = ConvertMulFlat(1, build);
+  EXPECT_EQ(0, r1.n_late);
+  EXPECT_EQ(0, r1.n_mul);
+  EXPECT_EQ(1, r1.n_ifthen);
+  EXPECT_EQ(1, r1.n_pow);
+}
+
+
+/// abs(x*y - 1) + x^2 <= 2: the product is nested.
+/// With cvt:mip:mulflat bit 2, it is r = x*y at flattening;
+/// without, a quadratic functional constraint linearized
+/// after the user's x^2 was converted for one direction.
+TEST(MulFlatTest, NestedProduct__noLateContext) {
+  auto build = [](Disj2IndTester& t) {
+    int x = t.Var(-2, 2), y = t.Var(-2, 2);
+    auto& m = t.GetModel();
+    auto abs = m.MakeUnary(mp::expr::ABS,
+        m.MakeBinary(mp::expr::SUB, t.BinN(mp::expr::MUL, x, y),
+                     m.MakeNumericConstant(1.0)));
+    t.AddAlg(m.MakeBinary(mp::expr::ADD, abs,
+                          m.MakeBinary(mp::expr::POW, m.MakeVariable(x),
+                                       m.MakeNumericConstant(2.0))),
+             -INFINITY, 2);
+    t.Minimize( m.MakeVariable(x) );
+  };
+  auto r3 = ConvertMulFlat(3, build), r1 = ConvertMulFlat(1, build);
+  EXPECT_EQ(0, r3.n_late);
+  EXPECT_EQ(1, r3.n_mul);
+  EXPECT_LT(0, r1.n_late);           // the test detects bit 2
+}
+
+/// x*y >= -1 (a row) and  b==0 || x*y <= -2  for integer x, y:
+/// the row's product r = x*y is converted for its direction
+/// (binary expansion) before the disjunction's quadratic
+/// constraint is linearized and needs x*y in the other direction.
+/// The product is then expanded on its own, counted as a late
+/// context. Before, MulConverter_MIP returned the mixed context,
+/// and the new direction was dropped silently.
+/// cvt:mip:mulflat=9 (without bit 2), so that the disjunction's
+/// product stays quadratic until conversion; with bit 2, both
+/// products are the same r = x*y at flattening, with both contexts.
+TEST(MulFlatTest, ConvertedMulInOtherDirection__lateContextCounted) {
+  auto build = [](Disj2IndTester& t) {
+    int x = t.Var(-2, 2, INTEGER), y = t.Var(-2, 2, INTEGER);
+    int b = t.Var(0, 1, INTEGER);
+    auto& m = t.GetModel();
+    t.AddAlg(t.BinN(mp::expr::MUL, x, y), -1, INFINITY);
+    t.Add( t.Bin(mp::expr::OR, t.Cmp(mp::expr::EQ, b, 0),
+                 t.CmpE(LE, t.BinN(mp::expr::MUL, x, y), -2)) );
+    t.Minimize( m.MakeUnary(mp::expr::MINUS, m.MakeVariable(b)) );
+  };
+  auto r9 = ConvertMulFlat(9, build), r15 = ConvertMulFlat(15, build);
+  EXPECT_LT(0, r9.n_late);
+  EXPECT_EQ(0, r15.n_late);
+  EXPECT_EQ(1, r15.n_mul);
 }
 
 

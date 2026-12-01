@@ -497,6 +497,8 @@ public:
   /// Max number of binaries for the exact MIP reformulation of
   /// a product with an integer factor (cvt:mip:intprodbits)
   int IntProdBits() const { return options_.IntProdBits_; }
+  /// Flags of cvt:mip:mulflat
+  int MulFlatFlags() const { return options_.mulFlat_; }
   /// How to convert complementarity
   int ComplementarityCvt() const { return options_.complCvt_; }
   /// Complementarity smoothing tolerance
@@ -518,6 +520,7 @@ private:
     double PLApproxDomain_ { 1e6 };
     double PLDomain_ { -1 };
     int IntProdBits_ { 30 };
+    int mulFlat_ { 15 };
     double NoUEncPosCtxRatio_ { 0.0 };
     int NoUEncNegCtxMax_ { 1 };
     double UEncMaxDom_ { 10000 };
@@ -597,6 +600,33 @@ private:
                        "piecewise-linear squares, as for continuous factors. "
                        "Products with a binary factor are always exact.",
                        options_.IntProdBits_, 0, 62);
+    this->GetEnv().AddOption("cvt:mip:mulflat mulflat",
+                       "When quadratic constraints are linearized "
+                       "(not accepted by the solver, cvt:quadcon=0, or "
+                       "acc:quad...=0), products x*y of variables become "
+                       "new variables r = x*y when the model is read "
+                       "(x*x: x^2; a product with a binary factor: an "
+                       "if-then). Then r gets the direction of its term "
+                       "before any conversion, and a square x^2 used both "
+                       "by the products and elsewhere is approximated once "
+                       "for all its uses. Otherwise, products are "
+                       "linearized only when a quadratic constraint is "
+                       "converted, after other expressions, and a square "
+                       "converted before for one direction is taken of a "
+                       "copy of x (see cvt:chk:latectx). Bitwise OR of "
+                       "the following values:\n"
+                       "\n"
+                       "| 1 - Products in constraints, and in a quadratic "
+                       "objective not passed to the solver (cvt:quadobj=0)\n"
+                       "| 2 - Products in nested expressions, e.g., "
+                       "abs(x*y) or (y-x^2)^2, also in the objective\n"
+                       "| 4 - Do not substitute quadratic subexpressions "
+                       "into linear constraints (cvt:pre:unnest)\n"
+                       "| 8 - x*x in a quadratic constraint created by a "
+                       "conversion: x^2 instead of ((2x)^2-x^2-x^2)/2\n"
+                       "\n"
+                       "Default 15. 0: the behavior before this option.",
+                       options_.mulFlat_, 0, 15);
     this->GetEnv().AddOption("cvt:uenc:maxdom uenc:maxdom",
                        "Max number of values ub-lb+1 of an integer "
                        "variable x for its unary encoding (one binary "

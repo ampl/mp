@@ -2830,6 +2830,53 @@ public:
         && UserAcceptsAndRecommends((const QuadConGE*)nullptr);
   }
 
+  /// Whether a quadratic constraint lb <= body <= ub would be
+  /// linearized: not passed to the solver (cvt:quadcon=0, not
+  /// accepted, or its kind not accepted by the user, acc:quad*),
+  /// nor as an NL expression. A proper range becomes an equality
+  /// with a slack (RangeConstraintConverter), unless the range
+  /// itself is accepted; a row without finite bounds is dropped.
+  bool IfLinearizesQuadCon(double lb, double ub) const {
+    if (IfPassQuadConAsNL())
+      return false;
+    if (!IfPassQuadCon())
+      return true;
+    const bool fl = lb > MinusInfty(), fu = ub < Infty();
+    if (fl && fu)
+      return !UserAcceptsAndRecommends((const QuadConRange*)nullptr)
+          && !UserAcceptsAndRecommends((const QuadConEQ*)nullptr);
+    if (fu)
+      return !UserAcceptsAndRecommends((const QuadConLE*)nullptr);
+    if (fl)
+      return !UserAcceptsAndRecommends((const QuadConGE*)nullptr);
+    return false;
+  }
+
+  /// Flags of cvt:mip:mulflat: products x*y of quadratic items to be
+  /// linearized become MulConstraint items at flattening.
+  /// Only a MIP converter can linearize those; none by default.
+  int MulFlatFlags() const { return 0; }
+
+  /// Whether cvt:mip:mulflat bit \a bit applies to quadratic terms
+  /// of a constraint lb <= body <= ub
+  bool IfMulFlat(int bit, double lb, double ub) const {
+    return (MPCD( MulFlatFlags() ) & bit)
+        && IfLinearizesQuadCon(lb, ub);
+  }
+
+  /// Whether cvt:mip:mulflat bit \a bit applies to quadratic terms
+  /// of a QuadraticFunctionalConstraint: not written as an NL
+  /// expression (e.g., by MP2NL), so it becomes a quadratic
+  /// constraint of a kind depending on a context not yet known
+  bool IfMulFlatAnyCtx(int bit) const {
+    return IfMulFlat(bit, 0.0, 0.0)
+        && IfLinearizesQuadCon(MinusInfty(), 0.0)
+        && IfLinearizesQuadCon(0.0, Infty())
+        && !(MPCD( IfWantNLOutput() )
+             && MPCD( template
+                 UserAcceptsExprForCon<QuadraticFunctionalConstraint>() ));
+  }
+
   /// Recognition mode for SOCP cones
   int IfPassSOCPCones() const { return options_.passSOCPCones_; }
 

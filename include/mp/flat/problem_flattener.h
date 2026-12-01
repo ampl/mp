@@ -471,6 +471,10 @@ protected:
       /// to variables.
       /// Context is propagated after adding all objectives.
       eexpr.GetQPTerms().sort_terms();
+      if (!GetFlatCvt().IfPassQuadObj()
+          && eexpr.GetQPTerms().size()
+          && GetFlatCvt().IfMulFlatAnyCtx(1))
+        ReplaceProducts(le, eexpr.GetQPTerms());  // cvt:mip:mulflat
       if (!GetFlatCvt().IfPassQuadObj()            // SCIP 10
           && eexpr.GetQPTerms().size()) {
         EExpr qpnew;
@@ -637,6 +641,9 @@ protected:
 
   /// Add algebraic constraint to FlatCvt
   void AddAlgebraicConstraint(AlgConPrepare&& pr) {
+    if (pr.qt.size() && pr.compl_var<0
+        && GetFlatCvt().IfMulFlat(1, pr.lb, pr.ub))
+      ReplaceProducts(pr.lt, pr.qt);              // the row is linear now
     if (pr.qt.empty()) {
       if (pr.compl_var<0)
         AddConstraint_AS_ROOT( LinConRange{ std::move(pr.lt),
@@ -671,6 +678,43 @@ protected:
                 pr.compl_var } );
     }
     GetFlatCvt().SetNameChunk(nullptr);             // reset name chunk
+  }
+
+  /// cvt:mip:mulflat: move the quadratic terms \a qt
+  /// (of a constraint or objective whose quadratic terms
+  /// would be linearized) into \a lt, each c*x*y as c*r with
+  /// r = x*y (ProductVar()). The terms c*r get their contexts top-down
+  /// from the linear row or objective, like any other expression
+  /// at flattening, before conversions: so a square shared with
+  /// other expressions is converted once for all its contexts, which
+  /// is not possible when the quadratic row is linearized after
+  /// those (QCConverter_MIP, which remains for quadratic constraints
+  /// created by conversions).
+  void ReplaceProducts(LinTerms& lt, QuadTerms& qt) {
+    for (int i=0; i<(int)qt.size(); ++i)
+      lt.add_term(qt.coef(i), ProductVar(qt.var1(i), qt.var2(i)));
+    qt.clear();
+    lt.sort_terms();
+  }
+
+  /// Variable r = x*y: x^2 for x==y (shared with the user's squares),
+  /// if-then for a binary factor (as QCConverter_MIP),
+  /// otherwise MulConstraint with sorted arguments (MulConverter_MIP,
+  /// or passed natively with acc:mul), shared by equal products.
+  int ProductVar(int x, int y) {
+    auto& fc = GetFlatCvt();
+    if (fc.is_binary_var(y))
+      std::swap(x, y);
+    if (fc.is_binary_var(x))
+      return x==y ? x                                // b*b = b
+                  : fc.AssignResultVar2Args(         // b ? y : 0
+                      IfThenConstraint{ {x, y, MakeFixedVar(0.0)} });
+    if (x==y)
+      return fc.AssignResultVar2Args(
+            PowConstExpConstraint{ {{x}}, {2.0} });
+    if (y < x)
+      std::swap(x, y);
+    return fc.AssignResultVar2Args(MulConstraint{ {x, y} });
   }
 
   /// Convert a logical constraint
@@ -739,6 +783,9 @@ public:
   }
   /// From an EExpr
   int Convert2Var(EExpr&& ee) {
+    if (ee.GetQPTerms().size()                // a nested quadratic expr
+        && GetFlatCvt().IfMulFlatAnyCtx(2))   // cvt:mip:mulflat bit 2
+      ReplaceProducts(ee.GetLinTerms(), ee.GetQPTerms());
     return GetFlatCvt().Convert2Var(std::move(ee));
   }
   /// Extract the initializing EExpr, if any,

@@ -247,6 +247,9 @@ protected:
     if (GetMC().UserAcceptsAndRecommends((MulConstraint*)nullptr)
         || FactorToExpand(GetMC(), x, y) >= 0)
       return ProductAsMul(c, x, y, ctx);         // see MulConverter_MIP
+    if (x==y && (GetMC().MulFlatFlags() & 8))    // cvt:mip:mulflat:
+      return { {c},                              // x^2, not via (2x)^2
+               {SquareWithCtx(GetMC(), x, TermContext(c, ctx))} };
     return ProductBySquares(GetMC(), c, x, y, ctx);
   }
 

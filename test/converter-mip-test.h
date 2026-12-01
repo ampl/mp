@@ -317,6 +317,10 @@ public:
   /// Add static logical constraint
   void Add(mp::LogicalExpr e) { this->GetModel().AddCon(e); }
 
+  /// Add algebraic constraint  lb <= e <= ub,  e nonlinear
+  void AddAlg(mp::NumericExpr e, double lb, double ub)
+  { this->GetModel().AddCon(lb, ub).set_nonlinear_expr(e); }
+
   /// Add linear constraint  c0*v0 + c1*v1 (in) [lb, ub]
   void Lin2(double c0, int v0, double c1, int v1, double lb, double ub) {
     const double coefs[] = {c0, c1};
