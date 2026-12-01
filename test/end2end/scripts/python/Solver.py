@@ -1508,6 +1508,19 @@ class MP2NLSolver(MPDirectSolver):
             def _setNThreads(self, threads):
                 return "solver=gurobi"  ## For auto-testing
 
+            def _subsolverOptionsName(self):
+                """Options variable of the subsolver selected above"""
+                return "gurobi_options"
+
+            def getFixedAMPLOptions(self) -> list:
+                """The thread count goes to the subsolver, which
+                reads its own options variable from the environment
+                (_setNThreads() only selects the subsolver)"""
+                if self._nthreads:
+                    return [(self._subsolverOptionsName(),
+                             "threads={}".format(self._nthreads))]
+                return []
+
             def __init__(self, exeName, timeout=None, nthreads=None, otherOptions=None):
                 stags = {
                 ModelTags.mp2nl,
@@ -1559,6 +1572,9 @@ class ALGLIBMP2NLSolver(MP2NLSolver):
             def _setNThreads(self, threads):
                 return "solver={}".format(
                     os.environ.get("MP_TEST_ALGLIB4NL", "alglib4nl"))
+
+            def _subsolverOptionsName(self):
+                return "alglib_options"   ## threads=0 would take up to 8
 
             def __init__(self, exeName, timeout=None, nthreads=None, otherOptions=None):
                 stags = {ModelTags.continuous, ModelTags.integer, ModelTags.binary,
