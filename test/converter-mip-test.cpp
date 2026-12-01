@@ -1729,6 +1729,26 @@ TEST(MulFlatTest, NestedProduct__noLateContext) {
   EXPECT_LT(0, r1.n_late);           // the test detects bit 2
 }
 
+/// 1/(x*y) <= 2 for x, y >= 1 without upper bounds: the divisor
+/// r = x*y (cvt:mip:mulflat bit 2) is >= 1 by the product of the
+/// bounds, as for the quadratic expression with cvt:mip:mulflat=0.
+/// Before, MulConstraint got bounds only from finite factor bounds:
+/// the divisor's domain contained 0, and its conversion failed
+/// ("Set bounds on variables participating in logical expressions").
+TEST(MulFlatTest, DivisorProductHalfBounded__converts) {
+  for (int mulflat: {0, 15}) {
+    mp::Env e;
+    Disj2IndTester t(e, kAccLinear,
+                     ("cvt:mip:mulflat=" + std::to_string(mulflat)).c_str());
+    int x = t.Var(1, INFINITY), y = t.Var(1, INFINITY);
+    auto& m = t.GetModel();
+    t.AddAlg(m.MakeBinary(mp::expr::DIV, m.MakeNumericConstant(1.0),
+                          t.BinN(mp::expr::MUL, x, y)), -INFINITY, 2);
+    t.Minimize( m.MakeVariable(x) );
+    EXPECT_NO_THROW(t.ConvertModel()) << "cvt:mip:mulflat=" << mulflat;
+  }
+}
+
 /// x*y >= -1 (a row) and  b==0 || x*y <= -2  for integer x, y:
 /// the row's product r = x*y is converted for its direction
 /// (binary expansion) before the disjunction's quadratic
