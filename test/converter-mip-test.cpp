@@ -1593,6 +1593,36 @@ TEST(ProductCtxTest, OddPowerOfMixedAbs__converts) {
 }
 
 
+/// x*y <= 1 and x*z >= 0.5 linearized through squares: x^2 is needed
+/// for both directions. With cvt:fullsweep=1, both rows are linearized
+/// in one pass before x^2 is converted, so x^2 is approximated once for
+/// both directions. With cvt:fullsweep=0 (the order before), x^2 is
+/// converted for the first row's direction before the second row is
+/// linearized, and the second product squares a copy of x.
+template <int fullsweep>
+void TwoProductsOppositeSenses(int& n_late, int& n_pow) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear,
+                   fullsweep ? "cvt:fullsweep=1" : "cvt:fullsweep=0");
+  int x = t.Var(0, 2), y = t.Var(0, 2), z = t.Var(0, 2);
+  t.Add( t.CmpE(LE, t.BinN(mp::expr::MUL, x, y), 1) );
+  t.Add( t.CmpE(GE, t.BinN(mp::expr::MUL, x, z), 0.5) );
+  t.Minimize( t.GetModel().MakeVariable(x) );
+  t.ConvertModel();
+  n_late = t.GetFlatCvt().GetNumLateContexts();
+  n_pow = t.NumUsed<mp::PowConstExpConstraint>();
+}
+
+TEST(ConvLoopTest, FullSweep__squareSharedByOppositeRows) {
+  int n_late1, n_pow1, n_late0, n_pow0;
+  TwoProductsOppositeSenses<1>(n_late1, n_pow1);
+  TwoProductsOppositeSenses<0>(n_late0, n_pow0);
+  EXPECT_EQ(0, n_late1);
+  EXPECT_LT(0, n_late0);            // the test detects the old order
+  EXPECT_LT(n_pow1, n_pow0);        // fewer squares without the copy
+}
+
+
 /// A context decided by the sign of best-known bounds submits
 /// these bounds, whatever cvt:pre:boundsbest says (R1F-04).
 /// Each model has a result variable whose sign is known only from

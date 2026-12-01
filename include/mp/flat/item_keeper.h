@@ -481,13 +481,24 @@ public:
       ck.second.ConsiderItemTypeOptions(cvt, ma, env);
   }
 
-  /// Convert all constraints (including any new appearing)
-  void ConvertAllConstraints(BasicFlatConverter& cvt) {
+  /// Convert all constraints (including any new appearing).
+  /// @param full_sweep: true: each pass visits every constraint type
+  ///   in the order of conversion priority; items that a conversion
+  ///   creates for an earlier type wait for the next pass, so that
+  ///   they collect the contexts from all constraints of this pass
+  ///   (breadth-first). False: restart from the first type as soon
+  ///   as a type converted anything (before cvt:fullsweep).
+  void ConvertAllConstraints(BasicFlatConverter& cvt,
+                             bool full_sweep = true) {
     bool any_converted;
     do {
       any_converted = false;
-      for (auto& cva: conv_actions_)
-        any_converted = any_converted || cva.second(cvt);
+      for (auto& cva: conv_actions_) {
+        if (full_sweep)
+          any_converted = cva.second(cvt) || any_converted;
+        else
+          any_converted = any_converted || cva.second(cvt);
+      }
     } while (any_converted);
   }
 

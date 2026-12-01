@@ -135,6 +135,7 @@ int SquareWithCtx(MC& mc, int v, Context ctx) {
       mc.AddInitExprContext_NoProp(r, ctx);
       return r;
     }
+    mc.NoteLateContext();                // square converted narrower
     auto& copies = mc.SquareArgCopies();
     auto it = copies.find(v);
     if (copies.end() != it) {

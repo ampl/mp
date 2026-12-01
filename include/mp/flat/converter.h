@@ -401,6 +401,7 @@ protected:
           MPD( PreprocessNLFinal() );
         }
       }
+      MPD( ReportLateContexts() );                    // after Convert2NL
     } catch (const ConstraintConversionFailure& cff) {
       MP_RAISE(cff.message());
     }
@@ -458,7 +459,16 @@ protected:
 
   /// Can be called from ConvertMaps()
   void ConvertAllConstraints() {
-    GetModel().ConvertAllConstraints(*this);
+    GetModel().ConvertAllConstraints(*this, options_.fullSweep_);
+  }
+
+  /// Report the late contexts (cvt:chk:latectx).
+  void ReportLateContexts() {
+    if (options_.lateCtxChk_ && n_late_ctx_)
+      AddWarning("LateContext",
+                 std::to_string(n_late_ctx_) + " time(s), an item "
+                 "already converted for one direction was needed for "
+                 "another one (squares of products: a copy was made).");
   }
 
   /// Inline algebraic subexpr.
@@ -1948,6 +1958,9 @@ private:
     int boundLogArg_ = 0;
     double funcBndTol_ = 1e-12;
 
+    int fullSweep_ = 1;
+    int lateCtxChk_ = 0;
+
     int propCtxIneq_ = 1;
     int propCtxBndEq_ = 1;
     int propCtxCountNumberof_ = 7;
@@ -1997,6 +2010,7 @@ private:
     int nlreif_lev_ = ModelAPI::NLReifLevelDefault();
   };
   Options options_;
+  int n_late_ctx_ = 0;
 
 
 public:             // public for CRTP
@@ -2159,6 +2173,25 @@ private:
                        "0/1*: Unify related reified inequalities: "
                        "<=c, <c+cvt:mip:eps, >c, >=c+cvt:mip:eps.",
                        options_.preprocessIneq2Related_, 0, 1);
+
+    GetEnv().AddOption("cvt:fullsweep fullsweep",
+                       "0/1*: Order of the conversion loop. 1: each pass "
+                       "converts every constraint type in the order of "
+                       "conversion priority; items a conversion creates "
+                       "for an earlier type wait for the next pass, so "
+                       "they get the contexts from all constraints of the "
+                       "pass before being converted. 0: restart from the "
+                       "first type as soon as a type converted anything "
+                       "(the order before this option).",
+                       options_.fullSweep_, 0, 1);
+    GetEnv().AddOption("cvt:chk:latectx chk:latectx",
+                       "0*/1: Warn with the number of times an item "
+                       "already converted for one direction (context) was "
+                       "needed for another one: a square of a linearized "
+                       "product, which is then copied, or an expression "
+                       "passed to the solver. A diagnostic of the "
+                       "conversion order.",
+                       options_.lateCtxChk_, 0, 1);
 
     GetEnv().AddOption("cvt:pre:domsync domsync cvt:pre:vbnd vbnd",
                        "Comparisons x (cmp) c decided by the domain of x "
@@ -2815,6 +2848,18 @@ public:
 public:
   /// Typedef ModelAPIType. For tests
   using ModelAPIType = ModelAPI;
+
+  /// Note a context that arrived for an item already converted
+  /// in a narrower context (see cvt:chk:latectx). Noted: copies made
+  /// because a square was converted for a narrower context
+  /// (SquareWithCtx()), and contexts added without propagation
+  /// (keeper AddContext()). Contexts propagated top-down to a
+  /// converted item outside its redefinition context raise the
+  /// error "Part of expression redefinition could be lost" instead.
+  void NoteLateContext() { ++n_late_ctx_; }
+
+  /// Number of contexts noted by NoteLateContext()
+  int GetNumLateContexts() const { return n_late_ctx_; }
 
   /// AddWarning.
   /// @param key: warning category

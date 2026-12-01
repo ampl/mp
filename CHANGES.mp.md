@@ -3,6 +3,17 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- The conversion loop now visits every constraint type in each pass
+  before it starts a new one (*cvt:fullsweep=1*, default). Items that
+  a conversion creates for a type converted earlier, such as the
+  squares of a linearized product `x*y`, wait for the next pass, so
+  they collect the directions of all constraints of the pass. Before,
+  a product used both in a constraint bounded above and in an
+  expression maximized got two approximations of the same squares,
+  which could make HiGHS much slower. *cvt:fullsweep=0* restores the
+  previous order. The new diagnostic option *cvt:chk:latectx=1* warns
+  with the number of directions that arrived for items already
+  converted for a narrower one.
 - Fix (since 20261029): a piecewise-linear term whose argument lies
   entirely beyond its last breakpoint (or before its first one), by
   bounds known from linear constraints, for example `<<0,5; 1,-1,1>> x`

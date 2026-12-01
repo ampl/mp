@@ -104,8 +104,14 @@ public:
   { assert(check_index(i)); return cons_[i].GetCon().GetContext(); }
 
   /// Add context of constraint \a i
-  void AddContext(int i, Context ctx) override
-  { assert(check_index(i)); cons_[i].GetCon().AddContext(ctx); }
+  void AddContext(int i, Context ctx) override {
+    assert(check_index(i));
+    const auto ctx_redef = cons_[i].GetRedefContext();
+    if (!ctx_redef.IsNone() && !ctx.IsNone()
+        && !ctx.IsSubsetOf(ctx_redef))
+      GetConverter().NoteLateContext();
+    cons_[i].GetCon().AddContext(ctx);
+  }
 
   /// Set context of constraint \a i
   void SetContext(int i, Context ctx) override
