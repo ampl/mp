@@ -85,6 +85,8 @@ def addStdSolvers(solvers: SolverCollection, binPath=""):
     solvers.addSolver(Solver.GecodeSolver(path.join(binPath,"gecode")))
     solvers.addSolver(Solver.HighsSolver(path.join(binPath,"highs")), aliases=["highsmp"])
     solvers.addSolver(Solver.MP2NLSolver(path.join(binPath,"mp2nl")))
+    ### ALGLIB's alglib4nl as the subsolver of MP2NL
+    solvers.addSolver(Solver.ALGLIBMP2NLSolver(path.join(binPath,"mp2nl")).named("alglib4nlmp2nl"))
     solvers.addSolver(Solver.XPRESSDirectSolver(path.join(binPath,"xpress")))
     solvers.addSolver(Solver.MosekSolver(path.join(binPath,"mosek")))
     solvers.addSolver(Solver.CbcMPSolver(path.join(binPath, "cbc")), aliases=["cbcmp"])

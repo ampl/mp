@@ -1,3 +1,4 @@
+import os
 import sys
 import math
 from pathlib import PurePath
@@ -1548,6 +1549,40 @@ class MP2NLSolver(MPDirectSolver):
 
                          }
                 super().__init__(exeName, timeout, nthreads, otherOptions, stags)
+
+class ALGLIBMP2NLSolver(MP2NLSolver):
+            """ALGLIB's ASL executable alglib4nl, run as the subsolver of
+            MP2NL (solver=alglib4nl, found on PATH): MP reformulates the
+            model and alglib4nl solves the NL file. MP2NL forwards the time
+            limit as ALGLIB's 'timeout'. Set MP_TEST_ALGLIB4NL to use
+            another executable."""
+            def _setNThreads(self, threads):
+                return "solver={}".format(
+                    os.environ.get("MP_TEST_ALGLIB4NL", "alglib4nl"))
+
+            def __init__(self, exeName, timeout=None, nthreads=None, otherOptions=None):
+                stags = {ModelTags.continuous, ModelTags.integer, ModelTags.binary,
+                ModelTags.plinear,
+                ModelTags.quadratic,
+                ModelTags.quadratic_obj,
+                ModelTags.quadraticnonconvex,
+                ModelTags.formulas,
+
+                ModelTags.socp,      ## MP transforms cones to quadratics
+                ModelTags.socp_hard_to_recognize,
+                ModelTags.expcones,
+
+                ModelTags.nonlinear, ModelTags.log, ModelTags.trigonometric,
+
+                ModelTags.unbdd,
+                ModelTags.sos,
+                ModelTags.relax, ModelTags.warmstart, ModelTags.mipstart,
+
+                ModelTags.multiobj,   ## emulated by MP2NL
+                ModelTags.obj_priority,
+                         }
+                MPDirectSolver.__init__(self, exeName, timeout, nthreads,
+                                        otherOptions, stags)
 
 class MP2NLOverMPSolver(MPDirectSolver):
     """An MP driver run through MP2NL as its subsolver (mp2nl solver=<sub>).
