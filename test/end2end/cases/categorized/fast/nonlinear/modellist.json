@@ -517,7 +517,7 @@
   {
     "name" : "hs54_inspired",
     "tags" : ["continuous", "nonlinear", "quadraticnonconvex"],
-    "solvers_exclude" : ["copt"],
+    "solvers_exclude" : ["copt", "copt_mp2nl"],
     "comment_copt": "COPT 8.0.6 reports a valid model with one-sided quadratic rows infeasible or solves it to a wrong optimum; workaround cvt:pre:ctx:quadfn=0",
     "options": {
       "mp_options": "lim:time=2",
