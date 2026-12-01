@@ -461,15 +461,35 @@ public:
     if (0.0==coef)
       return;
     const auto ctx12 = (coef>0.0) ? +ctx : -ctx;
+    if (!ctx12.IsMixed())
+      RegisterSameSignFactors(x, y);
     PropagateResult2Factor(x, y, ctx12);
     if (x!=y)
       PropagateResult2Factor(y, x, ctx12);
   }
 
+  /// Factors keeping the same sign have their bounds submitted
+  /// (IfLbForCtx(), IfUbForCtx()), also where a factor's context
+  /// cannot matter (PropagateResult2Factor() skips it, and with it
+  /// the partner's bounds): as before the per-factor rule, the
+  /// solver receives the signs of both, e.g., abs(x) >= 0 in
+  /// abs(x)*y >= 12 for a plain y >= 0. Without them, the result
+  /// of abs() is free, and the product can be rejected as nonconvex.
+  void RegisterSameSignFactors(int x, int y) {
+    if (MPCD( lb(x) ) >= 0.0 && MPCD( lb(y) ) >= 0.0) {
+      IfLbForCtx(x, 0.0);
+      IfLbForCtx(y, 0.0);
+    } else if (MPCD( ub(x) ) <= 0.0 && MPCD( ub(y) ) <= 0.0) {
+      IfUbForCtx(x, 0.0);
+      IfUbForCtx(y, 0.0);
+    }
+  }
+
   /// Propagate context \a ctx of a product into its factor \a x.
   /// A factor whose context cannot matter (IfContextCanMatter())
-  /// gets none: then the partner's bounds are not required either
-  /// (IfLbForCtx()), and the formulation stays as before.
+  /// gets none: then the partner's bounds are not required for it
+  /// (IfLbForCtx()), and the formulation stays as before
+  /// (RegisterSameSignFactors() keeps those of same-sign factors).
   void PropagateResult2Factor(int x, int partner, Context ctx) {
     if (MPCD( IfContextCanMatter(x) ))
       MPD( PropagateResultOfInitExpr(x, FactorContext(partner, ctx)) );

@@ -27,6 +27,9 @@ public:
 
   void AddVariables(const mp::VarArrayDef& v) { vars_ = v; }
   int NumVars() const { return (int)vars_.size(); }
+  /// Submitted variable bounds
+  double lb(int v) const { return vars_.plb()[v]; }
+  double ub(int v) const { return vars_.pub()[v]; }
 
 public:
   USE_BASE_CONSTRAINT_HANDLERS(Base)

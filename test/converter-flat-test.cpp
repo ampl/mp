@@ -467,6 +467,33 @@ TEST_F(InterfaceTester_QuadraticConstraint, QP2Pass1) {
 }
 
 
+/// Backend accepting abs() and quadratic constraints natively
+using InterfaceTester_AbsConstraint =
+             InterfaceTesterWithBackendAcceptingConstraints<mp::AbsConstraint>;
+
+/// abs(x) * y >= 12 for integer x in [-3, 5], y in [0, 5] (cvt:pre:
+/// boundsbest=0): both factors of the submitted product keep the same
+/// sign, so the bounds of both are submitted, also when one of them
+/// (y) is a plain variable, which needs no context. The result of
+/// abs() keeps [0, 5]. Before: it was free (with MP2NL, CPLEX then
+/// rejected the product as nonconvex).
+TEST_F(InterfaceTester_AbsConstraint, ProductOfAbsAndNonneg__absBounds) {
+  auto& m = GetModel();
+  const auto x = GetInterface().AddVars(1, -3.0, 5.0, mp::var::INTEGER)[0];
+  const auto y = GetInterface().AddVars(1, 0.0, 5.0, mp::var::INTEGER)[0];
+  auto con = m.AddCon(12.0, INFINITY);
+  con.set_nonlinear_expr(m.MakeBinary(mp::expr::MUL,
+      m.MakeUnary(mp::expr::ABS, m.MakeVariable(x)), m.MakeVariable(y)));
+  GetInterface().ConvertModel();
+  const auto& abs_cons = GetBackend().GetCons(
+      mp::AbsConstraint(mp::AbsConstraint::Arguments{ x }));
+  ASSERT_EQ(1u, abs_cons.size());
+  const int r = abs_cons[0].GetResultVar();
+  EXPECT_EQ(0.0, GetBackend().lb(r));
+  EXPECT_EQ(5.0, GetBackend().ub(r));
+}
+
+
 /// Backend accepting a^x natively
 using InterfaceTester_ExpAConstraint =
              InterfaceTesterWithBackendAcceptingConstraints<mp::ExpAConstraint>;
