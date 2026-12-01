@@ -256,11 +256,27 @@ protected:
   /// r gets the context of the term c*r in a body with context
   /// \a ctx, so that factors converted one-sidedly for the
   /// quadratic constraint stay valid.
+  /// An equal product can already be converted for a narrower
+  /// context (e.g., created by the flattener, cvt:mip:mulflat):
+  /// its context cannot be widened, so this term is linearized
+  /// on its own (a late context, see cvt:chk:latectx).
   LinTerms ProductAsMul(double c, int x, int y, Context ctx) {
     if (y < x)
       std::swap(x, y);        // so that x*y and y*x are the same
-    auto r = AssignResultVarWithCtx(GetMC(),
-          MulConstraint{ {x, y} }, TermContext(c, ctx));
+    auto& mc = GetMC();
+    const auto tctx = TermContext(c, ctx);
+    const int r = mc.AssignResultVar2Args(MulConstraint{ {x, y} });
+    if (mc.HasActiveOrInactiveInitExpression(r)
+        && mc.IsBridged(mc.GetInitExpression(r))      // converted
+        && !tctx.IsSubsetOf(mc.GetInitExprContext(r))) {
+      mc.NoteLateContext();
+      const int e = FactorToExpand(mc, x, y);
+      return e >= 0
+          ? ProductByBinaryExpansion(mc, c, e==x ? y : x, e, ctx)
+          : ProductBySquares(mc, c, x, y, ctx);
+    }
+    if (mc.HasActiveOrInactiveInitExpression(r))
+      mc.PropagateResultOfInitExpr(r, tctx);
     return { {c}, {r} };
   }
 
@@ -313,12 +329,16 @@ public:
   /// Converted item type
   using ItemType = MulConstraint;
 
-  /// Convert in any context
+  /// Convert in any context.
   /// The parts get the context of the product: they are monotone
-  /// in a factor wherever the product is
+  /// in a factor wherever the product is.
+  /// @return the context used: a wider context arriving later
+  ///   is then detected (an error when propagated, a late context
+  ///   when added, see ProductAsMul()) instead of being dropped.
   Context Convert(const ItemType& mc, int ) {
     const int x = mc.GetArguments()[0], y = mc.GetArguments()[1];
-    const auto ctx = mc.GetContext();
+    const auto ctx = mc.GetContext().IsNone()
+        ? Context(Context::CTX_MIX) : mc.GetContext();
     LinTerms lt;
     if (GetMC().is_binary_var(x) || GetMC().is_binary_var(y)) {
       const bool fx = GetMC().is_binary_var(x);  // b*w = b ? w : 0
@@ -334,7 +354,7 @@ public:
     }
     lt.add_term(-1.0, mc.GetResultVar());        // r = lt
     GetMC().AddConstraint( LinConEQ( std::move(lt), {0.0} ) );
-    return Context::CTX_MIX;
+    return ctx;
   }
 
   /// Reuse the stored ModelConverter
