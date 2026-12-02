@@ -135,6 +135,9 @@ protected:
   /// Warn about infinite bounds replaced by cvt:mip_max_bound, and about
   /// solution values at such bounds
   void WarnVarBounds();
+  /// Warn about finite variable bounds beyond the CP-SAT domain
+  /// limit +-kCpsatMaxInt, which were reduced to it
+  void WarnVarBoundsClamped();
   /// "x <= 1e12, y >= -1e12, ..." for the first few bounds that
   /// cvt:mip_max_bound set; at_bound: only those the solution attains
   std::string VarBoundExamples(bool at_bound, int& count) const;

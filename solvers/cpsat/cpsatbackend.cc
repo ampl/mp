@@ -427,7 +427,27 @@ std::string CpsatBackend::VarBoundExamples(bool at_bound, int& count) const {
   return ex;
 }
 
+void CpsatBackend::WarnVarBoundsClamped() {
+  const auto& cl = data()->varbound_clamped;
+  if (cl.empty())
+    return;
+  std::string ex;
+  for (size_t i = 0; i < cl.size() && i < 3; ++i) {
+    const auto& c = cl[i];
+    ex += fmt::format("{}{} {} {:.17g}", i ? ", " : "",
+                      c.name.empty()
+                      ? fmt::format("_svar[{}]", c.var + 1) : c.name,
+                      c.ub ? "<=" : ">=", c.value);
+  }
+  AddWarning("VARBOUND_LIMIT", fmt::format(
+      "CP-SAT limits variable domains to +-{:g}: {} finite bound(s) "
+      "beyond it were reduced to it: {}{}. The status and solution found, "
+      "such as an optimum at that limit, may be caused by these bounds.",
+      kCpsatMaxInt, cl.size(), ex, cl.size() > 3 ? ", ..." : ""));
+}
+
 void CpsatBackend::WarnVarBounds() {
+  WarnVarBoundsClamped();
   int n = 0;
   const auto set = VarBoundExamples(false, n);
   if (!n)
@@ -435,8 +455,9 @@ void CpsatBackend::WarnVarBounds() {
   AddWarning("VARBOUND", fmt::format(
       "CP-SAT needs finite variable bounds: cvt:mip_max_bound={} replaced "
       "{} infinite bound(s): {}. An infinite bound opposite a finite one "
-      "beyond cvt:mip_max_bound is set cvt:mip_max_bound beyond it. Recommended: "
-      "give every variable finite bounds in the model.",
+      "beyond cvt:mip_max_bound is set cvt:mip_max_bound beyond it. The "
+      "status found, including infeasibility, may be caused by these "
+      "bounds. Recommended: give every variable finite bounds in the model.",
       data()->var_bound, n, set));
   const auto at = VarBoundExamples(true, n);
   if (n)

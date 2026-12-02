@@ -44,8 +44,9 @@ public:
   /// of two auxiliary variables (cvt:multoutcard)
   static double MultOutCardDefault() { return 1.0; }
 
-  /// The converter's integrality tolerance (cvt:pre:inteps):
-  /// row and variable bounds, numberof values
+  /// The converter's integrality tolerance (cvt:pre:inteps), used
+  /// only if positive (set by the user): row and variable bounds,
+  /// numberof values
   void SetIntegralityTolerance(double t) { data()->inteps = t; }
 
   /// Called before problem input.
@@ -56,6 +57,9 @@ public:
   void AddVariables(const VarArrayDef& );
   /// Record variable i of \a v if cvt:mip_max_bound replaces a bound of it
   void RecordVarBoundSet(const VarArrayDef& v, int i);
+  /// Record variable i of \a v if a finite bound of it lies beyond
+  /// the CP-SAT limit +-kCpsatMaxInt (and is reduced to it)
+  void RecordVarBoundClamped(const VarArrayDef& v, int i);
   void SetLinearObjective( int iobj, const LinearObjective& lo );
   void SetQuadraticObjective(int iobj, const QuadraticObjective& qo);
 

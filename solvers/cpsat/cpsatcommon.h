@@ -23,81 +23,54 @@
 
 namespace mp {
 
-/// Absolute tolerance for taking a value as the nearest integer:
-/// coefficients, bounds and fixed values computed in floating point
-/// (0.1*3*10 is 3.0000000000000004) are meant to be integers.
-constexpr double kCpsatIntTol = 1e-9;
+/// Largest magnitude of an integer value (coefficient, fixed value,
+/// variable bound) given to CP-SAT. Its model checker requires
+/// domains within [-kint64max/2, kint64max/2] (about 4.6e18);
+/// 4e18 is below that and exact in double.
+constexpr double kCpsatMaxInt = 4e18;
 
-/// For large magnitudes, the rounding error of a few operations, in units
-/// in the last place (ulp) of the value. 4 ulp keeps 0.07*1e15 and rejects
-/// real fractions such as 1e12 + 0.001, 1e13 + 1/64 or 2^48 + 0.5 (8 ulp).
-constexpr double kCpsatIntUlps = 4.0;
-
-/// Upper limit of the tolerance: a value ending in .5 is never taken as an
-/// integer, and a bound is never moved outward by 0.25 or more. From 2^50
-/// (spacing 0.25) only exact integers pass; from 2^52 every double is one.
-constexpr double kCpsatIntMaxTol = 0.25;
-
-/// Is \a v within \a abs_tol of an integer?
-inline bool IsInteger(double v, double abs_tol = kCpsatIntTol) {
+/// Is \a v within \a abs_tol of an integer? Exact with abs_tol = 0.
+inline bool IsInteger(double v, double abs_tol = 0.0) {
   return std::fabs(v - std::round(v)) <= abs_tol;
 }
 
-/// Integrality tolerance for a finite \a v:
-/// max(1e-9, min(4 ulp(v), the largest double below 0.25)).
-inline double IntegerTolerance(double v) {
-  const double a = std::fabs(v);
-  const double ulp =
-      std::nextafter(a, std::numeric_limits<double>::infinity()) - a;
-  return std::max(kCpsatIntTol,           // the cap itself is excluded
-                  std::min(kCpsatIntUlps * ulp,
-                           std::nextafter(kCpsatIntMaxTol, 0.0)));
-}
-
-/// Is \a v an integer value, up to IntegerTolerance()? The one rule for
-/// coefficients, row and variable bounds and fixed values.
+/// Is \a v exactly an integer value? The one rule for coefficients,
+/// fixed values, exponents and the objective. No tolerance: a value
+/// such as 0.1*3*10 = 3.0000000000000004 is not an integer.
 inline bool IsIntegerValue(double v) {
-  return std::isfinite(v) && IsInteger(v, IntegerTolerance(v));
+  return std::isfinite(v) && v == std::trunc(v);
 }
 
-/// Convert an integer value to int64_t; a value within the tolerance
-/// of an integer is taken as that integer.
-/// @param what: description of the value, for the error message.
+/// Convert an exact integer value to int64_t.
+/// @param what: description of the value, for the error message,
+///   e.g., "coefficients in constraint 'c'".
 /// @throw std::runtime_error if \a v is not an integer value
-/// (IsIntegerValue()) or is out of range. The message shows all digits
-/// of \a v, so that a value such as 2.9999999 does not print as "3".
-inline int64_t ToInt64(double v, const char* what) {
+/// (IsIntegerValue()) or its magnitude is not below kCpsatMaxInt.
+/// The message shows all digits of \a v, so that a value such as
+/// 2.9999999999999996 does not print as "3".
+inline int64_t ToInt64(double v, const std::string& what) {
   if (!IsIntegerValue(v))
     throw std::runtime_error(fmt::format(
         "CP-SAT requires integer {}, got {:.17g}", what, v));
-  const double r = std::round(v);
-  if (std::fabs(r) >= 4.0e18)
+  if (std::fabs(v) >= kCpsatMaxInt)
     throw std::runtime_error(fmt::format(
-        "CP-SAT: {} out of range: {:.17g}", what, v));
-  return static_cast<int64_t>(r);
+        "CP-SAT: {} out of range (+-{:g}): {:.17g}", what, kCpsatMaxInt, v));
+  return static_cast<int64_t>(v);
 }
 
-/// Tolerance for taking a bound \a b of an integer-valued quantity
-/// as the nearest integer: IntegerTolerance(b), or the converter's
-/// integrality tolerance \a inteps (cvt:pre:inteps) if larger,
-/// below 0.5. By default (inteps 0) IntegerTolerance(b) only: CP-SAT
-/// needs integer bounds, and a row bound like 2.9999999999999996 is
-/// taken as 3, as MIP solvers accept x = 3 for that row within their
-/// feasibility tolerance. This applies to rows and variable bounds,
-/// not to constants compared in logical expressions (numberof).
-inline double BoundTolerance(double b, double inteps) {
-  const double t = IntegerTolerance(b);
-  return inteps > t ? std::min(inteps, NumericTolerances::MaxIntEps()) : t;
-}
-
-/// Round a bound of an integer-valued quantity to an integer value:
-/// to the nearest one if within BoundTolerance(), otherwise inward
-/// (a lower bound up, an upper bound down). Infinite bounds are kept.
+/// Round a bound of an integer-valued quantity inward to an integer:
+/// a lower bound up, an upper bound down. This is exact: the integer
+/// solutions stay the same, and a bound such as 2.9999999999999996
+/// becomes 2 (use round() in the model if 3 is meant).
+/// Only if the user sets cvt:pre:inteps (\a inteps > 0), a bound within
+/// it (at most NumericTolerances::MaxIntEps()) of an integer is that
+/// integer. Infinite bounds are kept.
 /// @param is_lower: whether \a b is a lower bound.
-/// @param inteps: cvt:pre:inteps, negative: not used.
+/// @param inteps: cvt:pre:inteps; 0 or negative: exact.
 inline double RoundBoundInward(double b, bool is_lower,
                                double inteps = -1.0) {
-  if (std::isfinite(b) && IsInteger(b, BoundTolerance(b, inteps)))
+  if (inteps > 0.0 && std::isfinite(b)
+      && IsInteger(b, std::min(inteps, NumericTolerances::MaxIntEps())))
     return std::round(b);
   return is_lower ? std::ceil(b) : std::floor(b);
 }
@@ -118,11 +91,6 @@ inline int64_t ClampToInt64(double v) {
 /// Default magnitude used for infinite variable bounds.
 /// CP-SAT needs finite int64 domains for its overflow checks to succeed.
 constexpr double kCpsatDefaultVarBound = 1e12;
-
-/// Largest magnitude of a variable bound given to CP-SAT. Its model
-/// checker requires domains within [-kint64max/2, kint64max/2] (about
-/// 4.6e18); 4e18 is below that and exact in double.
-constexpr double kCpsatMaxVarBound = 4e18;
 
 /// Data shared by the Backend and the ModelAPI
 struct CpsatData {
@@ -151,6 +119,16 @@ struct CpsatData {
   };
   /// The variables whose bounds cvt:mip_max_bound set, in order
   std::vector<VarBoundSet> varbound_set;
+  /// A finite variable bound beyond +-kCpsatMaxInt, which CP-SAT
+  /// cannot represent: it is reduced to that limit (VarDomainToInt64())
+  struct VarBoundClamped {
+    int var;               ///< index of the variable
+    std::string name;      ///< its name, if known
+    bool ub;               ///< upper (else lower) bound
+    double value;          ///< the bound in the model
+  };
+  /// The variables whose finite bounds were reduced, in order
+  std::vector<VarBoundClamped> varbound_clamped;
   /// Result of the last solve
   operations_research::sat::CpSolverResponse response;
   /// Set only by the interrupt (signal) handler. An atomic store is
@@ -193,10 +171,11 @@ protected:
 
   /// The CP-SAT domain [lb, ub] of a variable with bounds \a lb, \a ub.
   /// Finite bounds are kept, rounded inward (lb up, ub down; within
-  /// cvt:pre:inteps to the nearest integer, RoundBoundInward()); an infinite
+  /// a user-set cvt:pre:inteps to the nearest integer,
+  /// RoundBoundInward()); an infinite
   /// bound becomes -+var_bound, or var_bound beyond the other bound when
   /// that bound lies beyond var_bound itself. The result is clamped to
-  /// +-kCpsatMaxVarBound, the domain limit of CP-SAT.
+  /// +-kCpsatMaxInt, the domain limit of CP-SAT.
   /// @throw std::runtime_error if a finite bound excludes every
   /// value within that limit (lb above it, or ub below its negative).
   std::pair<int64_t, int64_t> VarDomainToInt64(double lb, double ub) const;

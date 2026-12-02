@@ -16,7 +16,7 @@ int CpsatCommon::NumVars() const {
 
 std::pair<int64_t, int64_t>
 CpsatCommon::VarDomainToInt64(double lb, double ub) const {
-  constexpr double kMax = kCpsatMaxVarBound;
+  constexpr double kMax = kCpsatMaxInt;
   if (lb > ub)                  // contradictory: an empty domain
     return { 1, 0 };
   if (lb > kMax || ub < -kMax)

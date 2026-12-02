@@ -11,18 +11,29 @@ namespace sat = operations_research::sat;
 
 namespace {
 
+/// "coefficients in constraint 'c'", or "coefficients" without a name
+std::string CoefsWhat(const char* name) {
+  return name && *name
+      ? fmt::format("coefficients in constraint '{}'", name)
+      : std::string("coefficients");
+}
+
 /// Build a CP-SAT linear expression from terms coef(i)*var(i).
-/// The coefficients should be integer.
+/// The coefficients must be exact integers (ToInt64()).
+/// @param name: the row's name for an error message, can be empty.
 template <class CoefFn, class VarFn, class MakeVar>
 sat::LinearExpr BuildLinExpr(size_t n, CoefFn coef, VarFn var,
-                             MakeVar make_var) {
+                             MakeVar make_var, const char* name = "") {
   std::vector<sat::IntVar> vs;
   std::vector<int64_t> cs;
   vs.reserve(n);
   cs.reserve(n);
   for (size_t i = 0; i < n; ++i) {
     vs.push_back(make_var(var(i)));
-    cs.push_back(ToInt64(coef(i), "coefficients"));
+    const double a = coef(i);
+    cs.push_back(IsIntegerValue(a) && std::fabs(a) < kCpsatMaxInt
+                 ? static_cast<int64_t>(a)
+                 : ToInt64(a, CoefsWhat(name)));     // throws
   }
   return sat::LinearExpr::WeightedSum(vs, cs);
 }
@@ -62,9 +73,10 @@ CpsatModelAPI::Domain CpsatModelAPI::MakeDomain(
   if (std::isnan(lb) || std::isnan(ub))
     throw std::runtime_error("CP-SAT: a constraint bound is not a number");
   // The expression is integer-valued, so rounding a fractional bound
-  // inward keeps the row's solutions; a near-integer bound (within
-  // cvt:pre:inteps, as in MIP drivers) is that integer.
-  // Bounds beyond int64 are clamped: Domain(l, u) is empty when l > u.
+  // inward keeps the row's solutions exactly: x <= 2.9999999999999996
+  // is x <= 2. Only a user-set cvt:pre:inteps takes a near-integer
+  // bound as that integer. Bounds beyond int64 are clamped (they
+  // cannot bind, or cannot be met): Domain(l, u) is empty when l > u.
   const double t = data()->inteps;
   return Domain(ClampToInt64(RoundBoundInward(lb, true, t)),
                 ClampToInt64(RoundBoundInward(ub, false, t)));
@@ -102,12 +114,24 @@ void CpsatModelAPI::RecordVarBoundSet(const VarArrayDef& v, int i) {
                                    name ? name : "", lb_inf, ub_inf });
 }
 
+void CpsatModelAPI::RecordVarBoundClamped(const VarArrayDef& v, int i) {
+  const double lb = v.plb()[i], ub = v.pub()[i];
+  const bool lb_cl = std::isfinite(lb) && lb < -kCpsatMaxInt;
+  const bool ub_cl = std::isfinite(ub) && ub > kCpsatMaxInt;
+  if (!lb_cl && !ub_cl)
+    return;
+  const char* name = v.pnames() ? v.pnames()[i] : nullptr;
+  data()->varbound_clamped.push_back({ (int)data()->vars.size(),
+                                       name ? name : "", ub_cl,
+                                       ub_cl ? ub : lb });
+}
+
 void CpsatModelAPI::AddVariables(const VarArrayDef& v) {
   auto* d = data();
   d->vars.reserve(d->vars.size() + v.size());
   for (int i = 0; i < (int)v.size(); ++i) {
     // MP represents constants as fixed (continuous) variables;
-    // those are fine if the value is integer
+    // those are fine if the value is an exact integer
     const bool fixed = v.plb()[i] == v.pub()[i];
     const bool fixed_int = fixed && IsIntegerValue(v.plb()[i]);
     // Contradictory bounds (lb>ub) make the model infeasible, whatever
@@ -131,6 +155,7 @@ void CpsatModelAPI::AddVariables(const VarArrayDef& v) {
     else {
       std::tie(lb, ub) = VarDomainToInt64(v.plb()[i], v.pub()[i]);
       RecordVarBoundSet(v, i);
+      RecordVarBoundClamped(v, i);
     }
     if (lb > ub) {
       // An empty domain (also: an integer variable fixed at a fractional
@@ -164,6 +189,7 @@ void CpsatModelAPI::SetLinearObjective(int iobj, const LinearObjective& lo) {
     } else
       offset += coefs[j] * c;
   }
+  // Exact integers only; otherwise CP-SAT's floating-point objective
   bool all_int = IsIntegerValue(offset);
   for (double c: cs)
     if (!IsIntegerValue(c))
@@ -197,7 +223,7 @@ void CpsatModelAPI::SetQuadraticObjective(int, const QuadraticObjective&) {
     const auto e = BuildLinExpr(lc.size(),                                 \
         [&](size_t i) { return lc.coef(i); },                              \
         [&](size_t i) { return lc.var(i); },                               \
-        [this](int v) { return Var(v); });                                 \
+        [this](int v) { return Var(v); }, lc.GetName());                   \
     data()->builder.AddLinearConstraint(e, MakeDomain(lc.lb(), lc.ub()));  \
   }
 CPSAT_ADD_LINCON(LinConRange)
@@ -314,7 +340,7 @@ void CpsatModelAPI::AddIndicator(const Con& ic) {
   const auto e = BuildLinExpr(c.size(),
       [&](size_t i) { return c.coef(i); },
       [&](size_t i) { return c.var(i); },
-      [this](int v) { return Var(v); });
+      [this](int v) { return Var(v); }, ic.GetName());
   data()->builder.AddLinearConstraint(e, MakeDomain(c.lb(), c.ub()))
       .OnlyEnforceIf(ic.get_binary_value() ? b : b.Not());
 }
@@ -371,7 +397,9 @@ void CpsatModelAPI::AddConstraint(const NumberofConstConstraint& nc) {
   // The counted value is a constant of a logical expression: exact by
   // default (numberof 0.3/0.1 counts nothing, as AMPL and the MIP
   // drivers evaluate it), within cvt:pre:inteps if that is positive.
-  if (!IsInteger(kd, std::max(data()->inteps, 0.0))) {  // never equal
+  // Beyond the domain limit, no variable can take it.
+  if (!IsInteger(kd, std::max(data()->inteps, 0.0))
+      || !(std::fabs(kd) < kCpsatMaxInt)) {               // never equal
     b.AddEquality(Var(nc.GetResultVar()), 0);
     return;
   }

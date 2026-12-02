@@ -9,27 +9,30 @@ Summary of recent updates to CP-SAT for AMPL
 - Fix: each solve took up to 0.5 seconds longer than the solver itself
   (for example, 0.6 s instead of 0.1 s for a trivial model), also each
   pass of a multi-objective solve.
-- Bounds of integer-valued rows and of integer variables within the
-  converter's integrality tolerance *cvt:pre:inteps* (default 0) of an
-  integer are taken as that integer, otherwise the rule below applies.
-  *numberof* values count only exact integers by default, as in the
+- Model data is used exactly: no value is rounded to a nearby integer.
+  Linear constraint coefficients (also in logical and indicator
+  constraints) must be integers of magnitude below `4e18`; any other
+  coefficient is an error that shows its value with all digits and the
+  constraint's name. This includes values that differ from an integer
+  only by floating-point rounding, such as `0.1*3*10`
+  (3.0000000000000004), and large ones such as `1e7 + 0.001`. Before,
+  a coefficient within a relative `1e-9` of an integer was rounded. Use
+  `round()` in the model if rounding is intended.
+- Fractional bounds of integer variables and of integer-valued
+  constraints are rounded inward, exactly: `x <= 0.3/0.1`
+  (2.9999999999999996) means `x <= 2`, so with `x >= 3` the model is
+  infeasible. Before, bounds within `1e-9` of an integer were taken as
+  that integer. A positive *cvt:pre:inteps* (default 0) restores such
+  rounding of bounds within that tolerance. The same exact rule applies
+  to fixed values, power exponents and objective coefficients: an
+  objective with a coefficient such as 3.0000000000000004 is solved as
+  a floating-point objective.
+- *numberof* values count only exact integers by default, as in the
   MIP drivers and in AMPL (`numberof 0.3/0.1 in (...)` counts nothing),
   or within a positive *cvt:pre:inteps*; before, values within 1e-6 of
   an integer were counted.
 - Option *tech:varbound* is now called *cvt:mip_max_bound*;
   *tech:varbound* and *varbound* remain accepted.
-- Linear constraint coefficients must be integer: a fractional coefficient
-  is an error, including a large one such as `1000000000.5`, which was
-  rounded before. A value that differs from an integer only by
-  floating-point rounding, such as `0.1*3*10`, is taken as that integer:
-  within `1e-9`, or for magnitudes above about `1e6` within 4 units in the
-  last place of the value, but never by `0.25` or more (a value ending in
-  `.5` is never taken as an integer). This applies to coefficients, bounds
-  and fixed values alike. Other fractional bounds of an integer-valued
-  constraint are rounded inward. Before, a coefficient within a relative
-  `1e-9` of an integer was rounded (`1e7 + 0.001` became `1e7`); such a
-  coefficient is now an error. Use `round()` in the model if rounding is
-  intended.
 - Finite constraint bounds of magnitude `1e18` and more are kept as given.
   A bound beyond the 64-bit integer range is no longer an error: an upper
   bound above the range (a lower bound below it) never binds; a lower bound
@@ -42,9 +45,14 @@ Summary of recent updates to CP-SAT for AMPL
   lowered to `1e12`. An infinite bound opposite a finite one beyond
   *cvt:mip_max_bound* is set *cvt:mip_max_bound* beyond it.
 - Warnings: "VARBOUND" lists the infinite bounds replaced by
-  *cvt:mip_max_bound* and recommends finite bounds for all variables;
-  "VARBOUND_ACTIVE" lists solution values at such a bound, where the
-  result may depend on *cvt:mip_max_bound* (e.g., an unbounded model).
+  *cvt:mip_max_bound*, notes that the status found (including
+  infeasibility) may be caused by them, and recommends finite bounds
+  for all variables; "VARBOUND_ACTIVE" lists solution values at such a
+  bound, where the result may depend on *cvt:mip_max_bound* (e.g., an
+  unbounded model). "VARBOUND_LIMIT" lists finite variable bounds beyond
+  `4e18`, the limit of CP-SAT, which are reduced to that limit: before,
+  `var x integer <= 1e19; maximize x;` reported the optimum `4e18`
+  without a warning.
 - An objective with a non-integer constant (e.g., `x + y + 2.5`) is
   accepted; before, the solve failed with "variable N is continuous".
 - Fix: a solve after another solver's solve in the same AMPL session
