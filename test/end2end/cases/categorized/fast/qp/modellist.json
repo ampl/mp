@@ -390,5 +390,27 @@
     "values": {
       "if abs(_obj[1]-3.333333)<=0.05 then 1 else 0": 1
     }
+  },
+  {
+    "name" : "qp_portfolio_01",
+    "tags" : ["continuous", "quadratic_obj"],
+    "comment": "Convex QP with squares; through MP2NL for ASL drivers the squares were approximated piecewise-linearly",
+    "objective" : -0.383965464
+  },
+  {
+    "name" : "qp_portfolio_01 cvt:quadcon=0",
+    "files" : ["qp_portfolio_01.mod"],
+    "tags" : ["continuous", "quadratic_obj"],
+    "comment": "With cvt:quadcon=0 MP2NL approximates the squares piecewise-linearly, as before: only check that it solves",
+    "options": { "mp_options": "cvt:quadcon=0" },
+    "values": {
+      "if solve_result_num < 200 then 1 else 0": 1
+    }
+  },
+  {
+    "name" : "qcp_portfolio_01",
+    "tags" : ["continuous", "quadratic"],
+    "comment": "Convex QCP with squares and a product in the constraint; through MP2NL for ASL drivers the squares were approximated piecewise-linearly",
+    "objective" : 1.9333203
   }
 ]

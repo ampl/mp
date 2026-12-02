@@ -1926,6 +1926,29 @@ TEST(SubmBoundsCtxTest, SquareOfMin__submitsArgumentBounds) {
       << DumpVarBounds(t);
 }
 
+/// NL output (quadratics passed as NL expressions, as MP2NL does)
+/// with pow() not accepted (acc:powconstexp=0, as MP2NL's configs
+/// for gurobiasl, cplexasl, xpressasl): x^2 + y <= 4 is quadratized,
+/// not approximated piecewise-linearly through a power; cvt:quadcon=0
+/// restores the approximation.
+int NumPowConstExp(const char* opts) {
+  mp::Env e;
+  ExprTester t(e, opts);
+  int x = t.Var(-3, 3), y = t.Var(0, 10);
+  auto& m = t.GetModel();
+  auto sq = m.MakeBinary(mp::expr::POW, m.MakeVariable(x),
+                         m.MakeNumericConstant(2.0));
+  t.Minimize( m.MakeVariable(y) );
+  t.Add( t.CmpE(LE, m.MakeBinary(mp::expr::ADD, sq, m.MakeVariable(y)), 4) );
+  t.ConvertModel();
+  return t.template NumUsed<mp::PowConstExpConstraint>();
+}
+
+TEST(QuadAsNLTest, SquareWithPowNotAccepted__quadratized) {
+  EXPECT_EQ(0, NumPowConstExp("acc:powconstexp=0"));
+  EXPECT_EQ(1, NumPowConstExp("acc:powconstexp=0 cvt:quadcon=0"));
+}
+
 /// Mixed context: x^2 == 4 for x = max(...) needs both sides of max(),
 /// so no bound is required, and with boundsbest=0 none is submitted.
 TEST(SubmBoundsCtxTest, MixedContext__noBoundRequired) {

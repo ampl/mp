@@ -3,6 +3,12 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
+- Fix: MP2NL with the ASL drivers gurobiasl, cplexasl and xpressasl
+  approximated squares such as `x^2` piecewise-linearly since release 4.0.4,
+  because these configurations do not accept powers and the converter
+  quadratized squares only for solvers taking quadratic constraints
+  directly. Squares are now passed as quadratic terms also with NL output;
+  *cvt:quadcon=0* restores the approximation.
 - The conversion loop now visits every constraint type in each pass
   before it starts a new one (*cvt:fullsweep=1*, default). Items that
   a conversion creates for a type converted earlier, such as the

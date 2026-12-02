@@ -4,6 +4,12 @@ Summary of recent updates to MP2NL for AMPL
 
 ## unreleased
 
+- Fix: with the ASL drivers gurobiasl, cplexasl and xpressasl as
+  subsolvers, squares such as `x^2` were approximated piecewise-linearly
+  since MP release 4.0.4, giving inexact optima, false
+  infeasibility or rejected models for quadratic and conic models. They
+  are now passed as quadratic terms. Option *cvt:quadcon=0* restores the
+  approximation.
 - Contradictory variable bounds (lower > upper), also bounds deduced by
   the converter, now make MP2NL report the model infeasible (option
   `cvt:pre:infeasvarbnd`, default 1 in MP2NL). Before, they were passed on

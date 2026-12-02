@@ -2450,7 +2450,9 @@ private:
                        "0/1*: set to 0 to disable quadratic constraints. "
                        "Synonym for acc:quad..=0. "
                        "Setting to 0 disables out-multiplication "
-                       "of quadratic terms, then they are linearized.",
+                       "of quadratic terms, then they are linearized "
+                       "(also squares x^2 where pow() is not accepted, "
+                       "e.g., with NL output to a quadratic solver).",
                        options_.passQuadCon_, 0, 1);
 
     GetEnv().AddOption("cvt:nlobj passnlobj",

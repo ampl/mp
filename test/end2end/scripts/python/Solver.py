@@ -2268,7 +2268,7 @@ class CPLEXASLMP2NLSolver(ASLMP2NLSolver):
                 ModelTags.plinear,
                 ModelTags.quadratic,
                 ModelTags.quadratic_obj,
-                ModelTags.quadraticnonconvex,
+                ## CPLEX via ASL solves no nonconvex QCP: no quadraticnonconvex
 
                 ModelTags.socp,      ## MP transforms cones to quadratics
                 ModelTags.socp_hard_to_recognize,

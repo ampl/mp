@@ -1825,19 +1825,31 @@ public:
   /// @note This is a generic query,
   ///   without the specific argument.
   bool IfQuadratizePow2() const override final {
-    bool ifAcceptsQP =
+    const bool ifFlatAcceptsQP =
         IfFlatteningAConstraint() ?
             GetFlatCvt().IfPassQuadCon() :
             // For objectives, still multiply out
             // if we move the QP terms into contraints (SCIP)
             ( GetFlatCvt().IfPassQuadObj()
                             || GetFlatCvt().IfPassQuadCon() );
+    // Quadratics are accepted also when passed as NL expressions
+    // (NL output, MP2NL), although the flat ModelAPI accepts no
+    // QuadCon/QuadObj. Before, x^2 with pow() not accepted (MP2NL for
+    // gurobiasl, cplexasl, xpressasl: acc:powconstexp=0) was
+    // approximated piecewise-linearly. cvt:quadcon=0 restores that.
+    const bool ifAcceptsQP =
+        ifFlatAcceptsQP || GetFlatCvt().IfPassQuadConAsNL();
     if (!ifAcceptsQP)
       return false;            // So we can Pl-approximate
     // pow() not desired
     if ( !GetFlatCvt().template
          UserAcceptsConOrExpr<PowConstExpConstraint>() )
       return true;
+    // NL output with pow() accepted (Knitro, or an MP driver, behind
+    // MP2NL): keep x^2 as pow(), as before; cvt:pow2_as_qp (default 1)
+    // would otherwise change the NL these solvers receive.
+    if (!ifFlatAcceptsQP)
+      return false;
     if (!pow2_as_qp())
       return false;
     return true;
