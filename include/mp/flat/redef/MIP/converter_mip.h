@@ -523,7 +523,7 @@ private:
     double PLDomain_ { -1 };
     int IntProdBits_ { 30 };
     int mulFlat_ { 15 };
-    int prodSq_ { 0 };
+    int prodSq_ { 1 };
     double NoUEncPosCtxRatio_ { 0.0 };
     int NoUEncNegCtxMax_ { 1 };
     double UEncMaxDom_ { 10000 };
@@ -641,14 +641,14 @@ private:
                        "cvt:mip:intprodbits), approximated piecewise-"
                        "linearly:\n"
                        "\n"
-                       "| 0 - ((x+y)^2-x^2-y^2)/2 (default): x^2 and y^2 "
-                       "are shared with other uses, e.g., the user's x^2, "
-                       "which then may need approximation from both "
-                       "sides\n"
-                       "| 1 - ((x+y)^2-(x-y)^2)/4: two squares of their "
-                       "own per product. Usually a larger model (no "
-                       "sharing between products; wider domains of x+y, "
-                       "x-y), sometimes a more accurate approximation.",
+                       "| 0 - ((x+y)^2-x^2-y^2)/2: x^2 and y^2 are shared "
+                       "with other uses, e.g., the user's x^2, which then "
+                       "may need approximation from both sides; smaller "
+                       "when many products share the same factors\n"
+                       "| 1 - ((x+y)^2-(x-y)^2)/4 (default): two squares "
+                       "of their own per product, each approximated for "
+                       "one direction; fewer squares when the factors are "
+                       "not shared.",
                        options_.prodSq_, 0, 1);
     this->GetEnv().AddOption("cvt:uenc:maxdom uenc:maxdom",
                        "Max number of values ub-lb+1 of an integer "

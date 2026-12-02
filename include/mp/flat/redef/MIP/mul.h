@@ -173,15 +173,16 @@ int LinearSum2(MC& mc, int x, double s, int y) {
 
 /// c*x*y as a combination of squares, piecewise-linearly
 /// approximated by MIP solvers (cvt:mip:prodsq):
-/// 0: 0.5*c((x+y)^2-x^2-y^2) (default): x^2 and y^2 are shared
+/// 0: 0.5*c((x+y)^2-x^2-y^2): x^2 and y^2 are shared
 ///    with other products and uses, with the context opposite to
 ///    that of the product, so a user's x^2 bounded on one side
 ///    becomes two-sided;
-/// 1: 0.25*c((x+y)^2-(x-y)^2). Two squares of new expressions,
+/// 1 (default): 0.25*c((x+y)^2-(x-y)^2). Two squares of new expressions,
 ///    each with the context of its own term: a square of x used
-///    elsewhere (the user's x^2) is not shared. Measured larger on
-///    models with many products (two new squares per product,
-///    of the wider domains of x+y and x-y).
+///    elsewhere (the user's x^2) is not shared. Two squares instead
+///    of three per product; larger, though, when many products share
+///    their factors (whose squares 0 reuses), since the domains of
+///    x+y and x-y are wider.
 /// x*x is c*x^2 with 1.
 /// @param ctx: context of the term c*x*y
 template <class MC>

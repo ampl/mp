@@ -1110,12 +1110,20 @@ TEST(IntOpsTest, Round__evenOddDecomposition) {
 }
 
 TEST(IntOpsTest, IntProdBits0__productApproximated) {
-  mp::Env e;
-  Disj2IndTester t(e, kAccLinear, "cvt:mip:intprodbits=0");
-  int x = t.Var(-20, 20, INTEGER), y = t.Var(1, 5, INTEGER);
-  t.Minimize( t.BinN(mp::expr::TRUNC_DIV, x, y) );
-  t.ConvertModel();
-  EXPECT_EQ(3, t.NumUsed<mp::PowConstExpConstraint>());  // old behavior
+  // The product of the division is approximated by squares:
+  // (x+y)^2 and (x-y)^2 (cvt:mip:prodsq=1, default),
+  // (x+y)^2, x^2 and y^2 with prodsq=0
+  for (int prodsq: {1, 0}) {
+    mp::Env e;
+    Disj2IndTester t(e, kAccLinear, prodsq
+                     ? "cvt:mip:intprodbits=0"
+                     : "cvt:mip:intprodbits=0 cvt:mip:prodsq=0");
+    int x = t.Var(-20, 20, INTEGER), y = t.Var(1, 5, INTEGER);
+    t.Minimize( t.BinN(mp::expr::TRUNC_DIV, x, y) );
+    t.ConvertModel();
+    EXPECT_EQ(prodsq ? 2 : 3, t.NumUsed<mp::PowConstExpConstraint>())
+        << "prodsq=" << prodsq;
+  }
 }
 
 
@@ -1631,8 +1639,9 @@ struct MulFlatResult {
 };
 
 /// Convert a model built by \a build with cvt:mip:mulflat=\a mulflat.
-/// By default with cvt:mip:prodsq=0: products use the squares
-/// of their factors, shared with other uses.
+/// With cvt:mip:prodsq=0 unless \a opts say otherwise: products use
+/// the squares of their factors, shared with other uses (the subject
+/// of these tests).
 template <class Build>
 MulFlatResult ConvertMulFlat(int mulflat, Build build,
                              const char* opts="cvt:mip:prodsq=0") {
