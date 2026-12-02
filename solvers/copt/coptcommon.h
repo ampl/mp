@@ -93,8 +93,10 @@ private:
 };
 
 
-/// Convenience macro
-#define COPT_CCALL( call ) do { if (int e = (call) != COPT_RETCODE_OK) { \
+/// Convenience macro. The return code is kept as is
+/// (COPT_RETCODE_OK is 0): `int e = (call) != COPT_RETCODE_OK`
+/// made e the comparison result 1, reported as "memory allocation".
+#define COPT_CCALL( call ) do { if (int e = (call)) { \
   char buf[512] = ""; \
   COPT_GetRetcodeMsg(e, buf, 512); \
   MP_RAISE( \

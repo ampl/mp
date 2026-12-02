@@ -1,0 +1,12 @@
+# A convex QCP without linear constraints solved twice: the second
+# solve gets the primal and dual values of the first one.
+# Optimum 1.3371173.
+var x >= 0, <= 10;
+var y >= 0, <= 10;
+
+maximize o: x + y;
+
+s.t. q: x^2 + 2*y^2 + x <= 2;
+
+solve;
+solve;

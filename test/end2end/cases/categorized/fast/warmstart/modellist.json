@@ -240,6 +240,31 @@
     "output": [ "LP warm-start: use start vectors" ]
   },
   {
+    "name": "pdstart_qcp_01",
+    "tags": [ "quadratic", "continuous", "warmstart" ],
+    "comment": "QCP without linear rows, primal and dual initial values: solved, the primal values passed (before, COPT failed: 'code 1: memory allocation')",
+    "solvers": [ "copt" ],
+    "options": { "mp_options": "debug=1" },
+    "objective": 1.3371173,
+    "values": {
+      "solve_result_num": 0,
+      "x.test_ini_pri": 0.5,
+      "if match(solve_message, 'alg:start') > 0 then 1 else 0": 0
+    }
+  },
+  {
+    "name": "resolve_qcp_01",
+    "files": [ "resolve_qcp_01.run" ],
+    "tags": [ "quadratic", "continuous", "warmstart" ],
+    "comment": "QCP without linear rows solved twice: the re-solve gets the duals of the first solve (before, COPT failed)",
+    "solvers": [ "copt" ],
+    "objective": 1.3371173,
+    "values": {
+      "solve_result_num": 0,
+      "if match(solve_message, 'alg:start') > 0 then 1 else 0": 0
+    }
+  },
+  {
     "name": "dstart_lp_01 dual start only",
     "tags": [ "linear", "continuous", "warmstart" ],
     "comment": "Dual initial values without primal values are passed to the solver",

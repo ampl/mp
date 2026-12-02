@@ -1795,10 +1795,11 @@ ArrayRef<double> CoptBackend::DRay() {
 
 int CoptBackend::AddPrimalDualStart(Solution sol0_unpres) {
   // Primal values for a model COPT solves as MIP, or for its nonlinear
-  // solver, are passed by AddMIPStart() (COPT_AddMipStart(),
-  // COPT_SetNLPrimalStart())
+  // or quadratically constrained solver, are passed by AddMIPStart()
+  // (COPT_AddMipStart(), COPT_SetNLPrimalStart())
   const int viaMIPStart =
-      sol0_unpres.primal.size() && (HasMIPItems() || HasNLExpressions())
+      sol0_unpres.primal.size()
+      && (HasMIPItems() || HasNLExpressions() || IsQCP())
       ? 1 : 0;
   if (HasMIPItems())
     return viaMIPStart;
@@ -1813,6 +1814,11 @@ int CoptBackend::AddPrimalDualStart(Solution sol0_unpres) {
 
   auto x0 = mv.GetVarValues()();
   auto pi0 = mv.GetConValues()(CG_Linear);
+  // Without linear rows (e.g., a QCP with only quadratic constraints)
+  // the slack and dual vectors are empty, and COPT_SetLpSolution()
+  // rejects their NULL pointers (code 3): nothing to pass
+  if (pi0.empty())
+    return viaMIPStart;
   std::vector<double> nv(x0.size());
   std::vector<double> ne(pi0.size());
   COPT_CCALL(COPT_SetLpSolution(lp(),

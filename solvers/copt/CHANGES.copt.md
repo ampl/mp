@@ -2,6 +2,13 @@ Summary of recent updates to COPT for AMPL
 ==========================================
 
 ## Unreleased
+- Fix: a model whose constraints are all quadratic (no linear ones)
+  failed with "code 1: memory allocation" when it had primal and dual
+  initial values, for example on every re-solve in AMPL, which sends the
+  values of the previous solve. The primal values are now used as a start
+  of the nonlinear solver, without a warning that they are not used.
+- Fix: a failed COPT call is reported with COPT's own return code and
+  message; before, every failure showed "code 1: memory allocation".
 - Several objectives with `obj:multi=1` (COPT's native multi-objective
   optimization) where one is quadratic: the quadratic objective was dropped
   silently and the solve returned the optimum of the linear objectives. The
