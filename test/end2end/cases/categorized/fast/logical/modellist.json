@@ -2218,5 +2218,28 @@
     "tags" : ["logical", "linear", "continuous"],
     "comment": "Default (exact): comparisons at a bound stay inequalities; same optimum",
     "objective": -44
+  },
+  {
+    "name" : "chk_condlin_eps_01",
+    "solvers" : ["highs", "gurobi", "cplex", "copt", "scip"],
+    "tags" : ["logical", "linear", "continuous"],
+    "comment": "b = 0 at x = 5 - cvt:mip:eps for b <==> x >= 5 passes the solution check (sol:chk:fail would make a false report fatal)",
+    "options": { "presolve": 0,
+                 "mp_options": "cvt:mip:eps=1e-7 sol:chk:fail" },
+    "objective" : 4.9999999,
+    "values": {
+      "solve_result_num": 0
+    }
+  },
+  {
+    "name" : "chk_condlin_bigrhs_01",
+    "solvers" : ["highs", "gurobi", "cplex", "copt", "scip"],
+    "tags" : ["logical", "linear", "continuous"],
+    "comment": "A wrong truth value of x >= 2.4e6 at the checked point (sol:chk:prec=1 gives x = 2e6) is reported despite the large constant",
+    "options": { "presolve": 0,
+                 "mp_options": "sol:chk:prec=1 sol:chk:fail" },
+    "values": {
+      "solve_result_num": 150
+    }
   }
 ]

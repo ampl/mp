@@ -333,6 +333,44 @@ TEST(SolCheckTest, ConditionalTruthWithinLogTol) {
   EXPECT_EQ(0.0, viol(gt, 0.0, false));       // strict: exact, holds
 }
 
+/// The truth band of sol:chk:logtol is symmetric: b = 0 is wrong only if
+/// the comparison holds by more than logtol (b <==> x >= c, with
+/// x = c - cvt:mip:eps as a MIP solver returns for b = 0), and a wrong
+/// result is an absolute violation, also for a large constant c
+TEST(SolCheckTest, ConditionalTruthBand__symmetric_absolute) {
+  const std::vector<mp::var::Type> types(2, mp::var::CONTINUOUS);
+  const std::vector<double> lb{0.0, 0.0}, ub{1e9, 1.0};
+  auto viol = [&](mp::CondLinConGE con, mp::Context ctx,   // x, b
+                  double x, double b, double lt, bool recomp) {
+    mp::VarInfoStatic xi(1e-6, lt, recomp, {x, b}, {},
+                         types, lb, ub, 100, 100);
+    con.SetContext(ctx);
+    return con.ComputeViolation(xi);
+  };
+  const auto MIX = mp::Context::CTX_MIX, POS = mp::Context::CTX_POS,
+      NEG = mp::Context::CTX_NEG;
+  mp::CondLinConGE ge { 1, { { {1.0}, {0} }, 5.0 } };   // b <==> x >= 5
+  // b = 0 at x = 5 - 1e-7 (cvt:mip:eps=1e-7): correct, any logtol
+  EXPECT_EQ(0.0, viol(ge, MIX, 5 - 1e-7, 0, 1e-6, false).viol_);
+  EXPECT_EQ(0.0, viol(ge, NEG, 5 - 1e-7, 0, 1e-6, false).viol_);
+  EXPECT_EQ(0.0, viol(ge, MIX, 5 - 1e-7, 0, 0.0, false).viol_);
+  // b = 0 at x = 5: within logtol accepted; exact (logtol 0) wrong
+  EXPECT_EQ(0.0, viol(ge, MIX, 5, 0, 1e-6, false).viol_);
+  EXPECT_EQ(1.0, viol(ge, MIX, 5, 0, 0.0, false).viol_);
+  // b = 0 clearly wrong
+  EXPECT_EQ(1.0, viol(ge, MIX, 6, 0, 1e-6, false).viol_);
+  EXPECT_EQ(1.0, viol(ge, NEG, 6, 0, 1e-6, false).viol_);
+  // b = 1 within logtol below c: accepted
+  EXPECT_EQ(0.0, viol(ge, POS, 5 - 1e-7, 1, 1e-6, false).viol_);
+  // Large constant: b = 1 at x = 2e6 < 2.4e6 is reported
+  // (before, the relative check against c hid it)
+  mp::CondLinConGE big { 1, { { {1.0}, {0} }, 2.4e6 } };
+  const auto v = viol(big, POS, 2e6, 1, 1e-6, false);
+  EXPECT_TRUE(v.Check(1e-6, 1e-6).first);
+  // Recomputed values: the exact gap, as before
+  EXPECT_EQ(4e5, viol(big, POS, 2e6, 1, 1e-6, true).viol_);
+}
+
 
 /////////////////////////////// Quadratics //////////////////////////////////
 ///

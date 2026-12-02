@@ -553,9 +553,10 @@ public:
   /// return the exact gap, despite this is a logical constraint.
   /// If the subconstr holds but should not,
   /// return the opposite gap. Similar to Indicator.
-  /// With the solver's values (not recomputed), the truth of a
-  /// non-strict comparison is decided within sol:chk:logtol,
-  /// and a result that differs from it is a violation of 1
+  /// With the solver's values (not recomputed), a non-strict
+  /// comparison within sol:chk:logtol of its boundary may be
+  /// either true or false: a result is wrong only outside that band,
+  /// and then it is an absolute violation of 1
   /// (strict comparisons: exact, as they are encoded with
   /// the gap cvt:mip:eps; recomputed values: exact).
   template <class VarVec>
@@ -563,30 +564,39 @@ public:
     auto viol = GetConstraint().ComputeViolation(x);
     constexpr int kind = Con::kind();
     const bool f_logtol = 1==kind*kind && !x.recomp_vals();
-    const bool ccon_valid =
-        viol.viol_ <= (f_logtol ? x.logtol() : 0.0);
+    // Truth band of width logtol around the boundary: a result of 1 is
+    // accepted if the comparison may hold (viol <= tol), a result of 0
+    // if it may fail (viol > -tol). With tol = 0: exact, as in AMPL.
+    const double tol = f_logtol ? x.logtol() : 0.0;
+    const bool may_hold = viol.viol_ <= tol;
+    const bool must_hold = viol.viol_ <= -tol;
     const bool has_arg = x[GetResultVar()] >= 0.5;
     double v_wrong {};             // violation if the result is wrong
     switch (this->GetContext().GetValue()) {
     case Context::CTX_MIX:    // Viol is non-positive if holds
-      if (has_arg == ccon_valid)
+      if (has_arg ? may_hold : !must_hold)
         return {0.0, 0.0};
       v_wrong = std::fabs(viol.viol_);
       break;
     case Context::CTX_POS:
-      if (has_arg <= ccon_valid)
+      if (!has_arg || may_hold)
         return {0.0, 0.0};
       v_wrong = viol.viol_;
       break;
     case Context::CTX_NEG:
-      if (has_arg >= ccon_valid)
+      if (has_arg || !must_hold)
         return {0.0, 0.0};
       v_wrong = -viol.viol_;
       break;
     default:
       return {INFINITY, 0.0};
     }
-    return {f_logtol ? 1.0 : v_wrong, viol.valX_};
+    // A wrong truth value is a violation of 1, absolute only:
+    // valX_ = 0, so that sol:chk:feastolrel does not hide it
+    // for large constants
+    if (f_logtol)
+      return {1.0, 0.0};
+    return {v_wrong, viol.valX_};
   }
 };
 

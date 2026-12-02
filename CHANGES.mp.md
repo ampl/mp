@@ -126,7 +126,10 @@ Summary of recent updates to the AMPL MP Library
   inside logical expressions in the solution check (non-strict
   comparisons, integrality in `floor`, `ceil`, `round`, *numberof*),
   separate from *sol:chk:feastol*, which measures violations. 0: exact
-  evaluation, as in AMPL.
+  evaluation, as in AMPL. A non-strict comparison within *sol:chk:logtol*
+  of its boundary may take either truth value, as in 20261029; outside
+  that band, a wrong truth value is reported as a violation of 1, also
+  when the compared constant is large (such as `x >= 2.4e6`).
 - Fix: `numberof x in (...)` with a variable `x` could give a wrong
   optimum when `x` came after the compared expressions in the NL file
   (for example, with `abs()` elsewhere in the model): preprocessing
