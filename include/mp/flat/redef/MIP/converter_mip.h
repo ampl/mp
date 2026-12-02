@@ -499,6 +499,8 @@ public:
   int IntProdBits() const { return options_.IntProdBits_; }
   /// Flags of cvt:mip:mulflat
   int MulFlatFlags() const { return options_.mulFlat_; }
+  /// cvt:mip:prodsq: squares representing x*y
+  int ProdSquares() const { return options_.prodSq_; }
   /// How to convert complementarity
   int ComplementarityCvt() const { return options_.complCvt_; }
   /// Complementarity smoothing tolerance
@@ -521,6 +523,7 @@ private:
     double PLDomain_ { -1 };
     int IntProdBits_ { 30 };
     int mulFlat_ { 15 };
+    int prodSq_ { 0 };
     double NoUEncPosCtxRatio_ { 0.0 };
     int NoUEncNegCtxMax_ { 1 };
     double UEncMaxDom_ { 10000 };
@@ -625,8 +628,28 @@ private:
                        "| 8 - x*x in a quadratic constraint created by a "
                        "conversion: x^2 instead of ((2x)^2-x^2-x^2)/2\n"
                        "\n"
-                       "Default 15. 0: the behavior before this option.",
+                       "Default 15. 0: the behavior before this option. "
+                       "Values other than 0 and 15 are for diagnostics: "
+                       "a single bit can give more late contexts than 0 "
+                       "(e.g., with 1, products in rows are converted "
+                       "before the nested ones that share them).",
                        options_.mulFlat_, 0, 15);
+    this->GetEnv().AddOption("cvt:mip:prodsq prodsq",
+                       "Squares representing a product x*y of variables "
+                       "for its linearization (when not accepted natively "
+                       "and not reformulated exactly, see "
+                       "cvt:mip:intprodbits), approximated piecewise-"
+                       "linearly:\n"
+                       "\n"
+                       "| 0 - ((x+y)^2-x^2-y^2)/2 (default): x^2 and y^2 "
+                       "are shared with other uses, e.g., the user's x^2, "
+                       "which then may need approximation from both "
+                       "sides\n"
+                       "| 1 - ((x+y)^2-(x-y)^2)/4: two squares of their "
+                       "own per product. Usually a larger model (no "
+                       "sharing between products; wider domains of x+y, "
+                       "x-y), sometimes a more accurate approximation.",
+                       options_.prodSq_, 0, 1);
     this->GetEnv().AddOption("cvt:uenc:maxdom uenc:maxdom",
                        "Max number of values ub-lb+1 of an integer "
                        "variable x for its unary encoding (one binary "

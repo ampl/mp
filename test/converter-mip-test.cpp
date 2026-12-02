@@ -1603,8 +1603,9 @@ template <int fullsweep>
 void TwoProductsOppositeSenses(int& n_late, int& n_pow) {
   mp::Env e;
   Disj2IndTester t(e, kAccLinear,        // products as before
-                   fullsweep ? "cvt:fullsweep=1 cvt:mip:mulflat=0"
-                             : "cvt:fullsweep=0 cvt:mip:mulflat=0");
+                   fullsweep
+                   ? "cvt:fullsweep=1 cvt:mip:mulflat=0 cvt:mip:prodsq=0"
+                   : "cvt:fullsweep=0 cvt:mip:mulflat=0 cvt:mip:prodsq=0");
   int x = t.Var(0, 2), y = t.Var(0, 2), z = t.Var(0, 2);
   t.Add( t.CmpE(LE, t.BinN(mp::expr::MUL, x, y), 1) );
   t.Add( t.CmpE(GE, t.BinN(mp::expr::MUL, x, z), 0.5) );
@@ -1626,13 +1627,15 @@ TEST(ConvLoopTest, FullSweep__squareSharedByOppositeRows) {
 
 /// Results of conversion with cvt:mip:mulflat=0/1
 struct MulFlatResult {
-  int n_late, n_pow, n_mul, n_ifthen;
+  int n_late, n_pow, n_mul, n_ifthen, n_rows, n_vars;
 };
 
-/// Convert a model built by \a build with cvt:mip:mulflat=\a mulflat
+/// Convert a model built by \a build with cvt:mip:mulflat=\a mulflat.
+/// By default with cvt:mip:prodsq=0: products use the squares
+/// of their factors, shared with other uses.
 template <class Build>
 MulFlatResult ConvertMulFlat(int mulflat, Build build,
-                             const char* opts="") {
+                             const char* opts="cvt:mip:prodsq=0") {
   mp::Env e;
   Disj2IndTester t(e, kAccLinear,
                    ("cvt:mip:mulflat=" + std::to_string(mulflat)
@@ -1642,7 +1645,8 @@ MulFlatResult ConvertMulFlat(int mulflat, Build build,
   return { t.GetFlatCvt().GetNumLateContexts(),
            t.NumUsed<mp::PowConstExpConstraint>(),
            t.NumUsed<mp::MulConstraint>(),
-           t.NumUsed<mp::IfThenConstraint>() };
+           t.NumUsed<mp::IfThenConstraint>(),
+           t.Backend().NumLinCons(), t.Backend().NumVars() };
 }
 
 /// x*y + x^2  for variables x, y
@@ -1773,6 +1777,34 @@ TEST(MulFlatTest, ConvertedMulInOtherDirection__lateContextCounted) {
   EXPECT_LT(0, r9.n_late);
   EXPECT_EQ(0, r15.n_late);
   EXPECT_EQ(1, r15.n_mul);
+}
+
+
+/// x*y + x^2 <= 1 with cvt:mip:prodsq=1:
+/// x*y = ((x+y)^2-(x-y)^2)/4 shares no square with the user's x^2,
+/// which stays one-sided (bounded from above); no late context also
+/// with the products linearized late (cvt:mip:mulflat=0). With 0,
+/// ((x+y)^2-x^2-y^2)/2 needs x^2 from below too: with mulflat=0,
+/// a copy of x and its square (late context, more rows).
+/// (With mulflat=15 and prodsq=0, x^2 is shared two-sided; that
+/// model is not larger here, as x+y and x-y have wider domains.)
+TEST(ProdSquaresTest, ProductAndSquareInRow__noSharedSquare) {
+  auto build = [](Disj2IndTester& t) {
+    int x = t.Var(-2, 2), y = t.Var(-2, 2);
+    t.AddAlg(ProdPlusSquare(t, x, y), -INFINITY, 1);
+    t.Minimize( t.GetModel().MakeVariable(x) );
+  };
+  for (int mulflat: {0, 15}) {
+    auto r1 = ConvertMulFlat(mulflat, build, "cvt:mip:prodsq=1");
+    auto r0 = ConvertMulFlat(mulflat, build, "cvt:mip:prodsq=0");
+    EXPECT_EQ(0, r1.n_late) << mulflat;
+    EXPECT_EQ(3, r1.n_pow) << mulflat;     // x^2, (x+y)^2, (x-y)^2
+    if (!mulflat) {                        // the old representation:
+      EXPECT_LT(0, r0.n_late);             // copy of x, its square
+      EXPECT_LT(r1.n_pow, r0.n_pow);
+      EXPECT_LT(r1.n_rows, r0.n_rows);
+    }
+  }
 }
 
 

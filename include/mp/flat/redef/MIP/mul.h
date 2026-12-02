@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 #include <utility>
 
 #include "mp/error.h"
@@ -149,25 +150,50 @@ int SquareWithCtx(MC& mc, int v, Context ctx) {
   }
 }
 
-/// c*x*y -> 0.5*c((x+y)^2-x^2-y^2):
-/// the squares are piecewise-linearly approximated by MIP solvers.
-/// Each square gets the context of its term in an expression
-/// with context \a ctx (SquareWithCtx()).
+/// Linear combination of squares (SquareWithCtx()) of variables:
+/// sum_i coef_i * v_i^2, each square with the context of its term
+/// in an expression with context \a ctx
+template <class MC>
+LinTerms SumOfSquares(MC& mc,
+                      std::initializer_list<std::pair<int, double> > vc,
+                      Context ctx) {
+  LinTerms lt;
+  for (const auto& v_coef: vc)
+    lt.add_term(v_coef.second, SquareWithCtx(mc, v_coef.first,
+                  TermContext(v_coef.second, ctx)));
+  return lt;
+}
+
+/// Variable r = x + s*y (linear functional constraint)
+template <class MC>
+int LinearSum2(MC& mc, int x, double s, int y) {
+  return mc.AssignResultVar2Args(
+        LinearFunctionalConstraint{{ { {1.0, s}, {x, y} }, 0.0 }} );
+}
+
+/// c*x*y as a combination of squares, piecewise-linearly
+/// approximated by MIP solvers (cvt:mip:prodsq):
+/// 0: 0.5*c((x+y)^2-x^2-y^2) (default): x^2 and y^2 are shared
+///    with other products and uses, with the context opposite to
+///    that of the product, so a user's x^2 bounded on one side
+///    becomes two-sided;
+/// 1: 0.25*c((x+y)^2-(x-y)^2). Two squares of new expressions,
+///    each with the context of its own term: a square of x used
+///    elsewhere (the user's x^2) is not shared. Measured larger on
+///    models with many products (two new squares per product,
+///    of the wider domains of x+y and x-y).
+/// x*x is c*x^2 with 1.
 /// @param ctx: context of the term c*x*y
 template <class MC>
 LinTerms ProductBySquares(MC& mc, double c, int x, int y, Context ctx) {
-  LinTerms lt;
-  auto x_plus_y = mc.AssignResultVar2Args(
-        LinearFunctionalConstraint{{  // = x+y
-                                      { {1.0, 1.0}, {x, y} }, 0.0 }} );
-  for (auto v_coef: { std::make_pair(x_plus_y, 0.5*c),
-                      std::make_pair(x, -0.5*c),
-                      std::make_pair(y, -0.5*c) }) {
-    auto v_pow2 = SquareWithCtx(mc, v_coef.first,
-          TermContext(v_coef.second, ctx));
-    lt.add_term(v_coef.second, v_pow2);
-  }
-  return lt;
+  if (mc.ProdSquares() && x == y)
+    return SumOfSquares(mc, { {x, c} }, ctx);
+  if (mc.ProdSquares())
+    return SumOfSquares(mc, { {LinearSum2(mc, x, 1.0, y), 0.25*c},
+                              {LinearSum2(mc, x, -1.0, y), -0.25*c} },
+                        ctx);
+  return SumOfSquares(mc, { {LinearSum2(mc, x, 1.0, y), 0.5*c},
+                            {x, -0.5*c}, {y, -0.5*c} }, ctx);
 }
 
 
