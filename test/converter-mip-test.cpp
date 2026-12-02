@@ -334,6 +334,19 @@ TEST(VarBndTest, OptionOff__notDecided) {
   EXPECT_EQ(1, t.template NumUsed<mp::CondLinConGE>());
 }
 
+/// cvt:pre:all=0 switches off cvt:pre:domsync (vbnd) too:
+/// x>=1 is not replaced by the semicontinuity binary b
+/// (exact results with feasrelax and IIS, see their help)
+TEST(VarBndTest, PreAllOff__notDecided) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccInd, "cvt:pre:all=0");
+  int x = t.Var(0, 10), b = t.Var(0, 1, INTEGER), a = t.Var(0, 1, INTEGER);
+  AddSemicontinuous(t, x, b);
+  t.Add( t.Bin(OR, t.Cmp(NE, a, 1), t.Cmp(GE, x, 1)) );
+  t.ConvertModel();
+  EXPECT_EQ(1, t.template NumUsed<mp::CondLinConGE>());
+}
+
 /// (x<=1 && y>=2) || (x>=5 && y<=0) || z>=3
 template <class Tester>
 void AddThreeTermGdp(Tester& t, int x, int y, int z) {

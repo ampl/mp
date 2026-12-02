@@ -1351,7 +1351,13 @@ protected:
         "and .rhspen on constraints (when nonnegative, default values = 0), "
         "else by keywords alg:lbpen, alg:ubpen, and alg:rhspen, respectively "
         "(default values = 1). Weights < 0 are treated as Infinity, allowing "
-        "no violation.",
+        "no violation.\n"
+        "\n"
+        "Presolve can make the result refer to transformed constraints "
+        "(for example, a comparison replaced by a binary variable using "
+        "the bounds that other constraints imply). For exact results, "
+        "switch it off: in AMPL ``option presolve 0;``, in MP "
+        "``cvt:pre:all=0``.",
         feasrelax().mode_);
       AddStoredOption("alg:lbpen lbpen", "See alg:feasrelax.",
         storedOptions_.lbpen_);

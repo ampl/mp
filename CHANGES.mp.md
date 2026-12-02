@@ -346,6 +346,9 @@ Summary of recent updates to the AMPL MP Library
   *cvt:pre:funcbndtol* (default 1e-12) is the relative margin added to the
   computed bounds against rounding; a negative value restores the previous
   behavior.
+- The help of *alg:feasrelax* and *iis:find* now notes that presolve can
+  make their results refer to transformed constraints; for exact results,
+  use `option presolve 0;` in AMPL and *cvt:pre:all=0*.
 - The error "PLInfBound" (the argument of a piecewise-linear expression is
   unbounded) now names that argument, for example `_svar[1] (x)`; the
   AMPL name is shown when names are passed (`option <solver>_auxfiles rc;`).

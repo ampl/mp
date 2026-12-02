@@ -862,7 +862,12 @@ protected:
     if (IMPL_HAS_STD_FEATURE( IIS ))
       AddStoredOption("iis:find iisfind iis alg:iisfind",
                       "Whether to find and export an IIS. "
-                      "Default = 0 (don't export).",
+                      "Default = 0 (don't export).\n"
+                      "\n"
+                      "Presolve can make the IIS refer to transformed "
+                      "constraints, or miss original ones. For exact "
+                      "results, switch it off: in AMPL ``option presolve 0;``, "
+                      "in MP ``cvt:pre:all=0``.",
                       GetMIPOptions().exportIIS_);
 
     if (IMPL_HAS_STD_FEATURE( RETURN_MIP_GAP ))
