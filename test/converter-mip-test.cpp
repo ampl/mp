@@ -1045,6 +1045,20 @@ TEST(PLTest, UnboundedArg__accSos2Off__error) {
   EXPECT_THROW(ConvertAbsOfUnboundedArg(t), mp::Error);
 }
 
+/// The error names the unbounded argument (here the first variable)
+TEST(PLTest, UnboundedArg__accSos2Off__errorNamesArgument) {
+  mp::Env e;
+  PLTester t(e, kAccLinear);
+  try {
+    ConvertAbsOfUnboundedArg(t);
+    ADD_FAILURE() << "no error";
+  } catch (const mp::Error& err) {
+    EXPECT_NE(std::string::npos,
+              std::string(err.what()).find("argument _svar[1] of"))
+        << err.what();
+  }
+}
+
 TEST(PLTest, BoundedArgBeyond1e6__accSos2Off__argBoundsUsed) {
   mp::Env e;
   PLTester t(e, kAccLinear);

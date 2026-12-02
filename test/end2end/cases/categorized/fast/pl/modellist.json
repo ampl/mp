@@ -293,6 +293,23 @@
     }
   },
   {
+    "name" : "pl_unbounded_01 pl_linearize=0 acc:pl=0 acc:sos2=0 auxfiles=rc",
+    "files" : ["pl_unbounded_01.mod"],
+    "tags" : ["linear", "continuous", "plinear",
+              "check_pl2sos2", "check_sos2_from_pl"],
+    "options": {
+        "presolve": 0,
+        "pl_linearize": 0,
+        "ANYSOLVER_auxfiles": "rc",
+        "mp_options": "acc:pl=0 acc:sos2=0"
+    },
+    "comment": "As above; the error names the unbounded argument x",
+    "values": {
+      "solve_result": "failure",
+      "if match(solve_message, '_svar.1. .x.') > 0 then 1 else 0": 1
+    }
+  },
+  {
     "name" : "pl_unbounded_01 pl_linearize=0 acc:pl=0 acc:sos2=2",
     "objective" : 4,
     "tags" : ["linear", "continuous", "plinear", "sos"],

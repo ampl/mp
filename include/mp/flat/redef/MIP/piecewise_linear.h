@@ -112,15 +112,18 @@ protected:
       WarnDomainLimited();
     return dom;
   }
-  /// Fail: no MIP reformulation for an unbounded argument
+  /// Fail: no MIP reformulation for an unbounded argument.
+  /// The message names the argument: "_svar[i]", with its AMPL
+  /// name if AMPL passed names (ItemRefForMessage()).
   [[noreturn]] void FailUnbounded() {
     throw ConstraintConversionFailure(
-          "PLInfBound",
-          "The argument of a piecewise-linear expression\n"
+          "PLInfBound", fmt::format(
+          "The argument {} of a piecewise-linear expression\n"
           "is unbounded, which prevents its MIP reformulation.\n"
           "Set bounds on the argument,\n"
           "or use option cvt:pl:domain (with caution).\n"
-          "See more: mp.ampl.com/modeling-numerics.html");
+          "See more: mp.ampl.com/modeling-numerics.html",
+          GetMC().ItemRefForMessage("_svar", x)));
   }
   /// Warn that the argument's domain is limited by cvt:pl:domain
   void WarnDomainLimited() {

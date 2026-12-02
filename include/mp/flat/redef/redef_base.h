@@ -1,6 +1,9 @@
 #ifndef REDEF_BASE_H
 #define REDEF_BASE_H
 
+#include <string>
+#include <utility>
+
 #include "mp/format.h"
 #include "mp/flat/context.h"
 
@@ -168,14 +171,15 @@ public:
 
 /// Conversion failure helper
 class ConstraintConversionFailure {
-  const char *key_, *msg_;
+  const char *key_;
+  std::string msg_;          // owned: messages can be formatted
 public:
-  ConstraintConversionFailure(const char* key, const char* msg) noexcept :
-    key_(key), msg_(msg) { }
+  ConstraintConversionFailure(const char* key, std::string msg) :
+    key_(key), msg_(std::move(msg)) { }
   /// Failure type, used to display infos about failures
   const char* key() const { return key_; }
   /// Detailed message, should help improve model
-  const char* message() const { return msg_; }
+  const char* message() const { return msg_.c_str(); }
 };
 
 

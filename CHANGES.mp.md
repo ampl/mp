@@ -346,6 +346,9 @@ Summary of recent updates to the AMPL MP Library
   *cvt:pre:funcbndtol* (default 1e-12) is the relative margin added to the
   computed bounds against rounding; a negative value restores the previous
   behavior.
+- The error "PLInfBound" (the argument of a piecewise-linear expression is
+  unbounded) now names that argument, for example `_svar[1] (x)`; the
+  AMPL name is shown when names are passed (`option <solver>_auxfiles rc;`).
 - New warning "BigMLarge" when the big-M linearization of an indicator
   constraint, also one from a logical expression, uses a big-M above the
   new option *cvt:bigM_max* (default 1e6; 0: no warning). Such a big-M can
