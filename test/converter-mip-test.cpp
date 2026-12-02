@@ -564,6 +564,29 @@ TEST(BigMTest, ImpliedByBestBoundsOnly__rowKept) {
 }
 
 
+/// Warning "BigMLarge" for the big-M linearization of
+/// b==1 ==> x <= 5 with x in [0, ub]: M = ub - 5
+std::pair<int, std::string> BigMWarning(double ub) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int b = t.Var(0, 1, INTEGER), x = t.Var(0, ub);
+  AddImplLE(t, b, x, 5.0);
+  t.Minimize( t.GetModel().MakeVariable(x) );
+  t.ConvertModel();
+  return e.GetWarning("BigMLarge");
+}
+
+/// Warned for M = e^40 - 5 (as from the derived bound of exp(x) at
+/// x <= 40), with the note that the rhs 5 is lost; not for M ~ 1e3
+TEST(BigMTest, LargeBigM__warnedWithRhsLost__smallNot) {
+  const auto w = BigMWarning(2.3538526683725539e17);
+  EXPECT_EQ(1, w.first);
+  EXPECT_NE(std::string::npos, w.second.find("cvt:bigM_max"));
+  EXPECT_NE(std::string::npos, w.second.find("lost"));   // e^40 - 5 == e^40
+  EXPECT_EQ(0, BigMWarning(1e3).first);
+}
+
+
 /// Solution check of integrality: absolute tolerance sol:chk:inttol
 /// and relative tolerance sol:chk:inttolrel.
 /// Returns the solution check's verdict on value \a xval

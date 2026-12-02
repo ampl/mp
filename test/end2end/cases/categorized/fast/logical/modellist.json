@@ -2241,5 +2241,15 @@
     "values": {
       "solve_result_num": 150
     }
+  },
+  {
+    "name" : "funcbnd_exp_bigm_01",
+    "solvers" : ["gurobi"],
+    "tags" : ["logical", "nonlinear", "continuous"],
+    "options": {
+      "mp_options": "acc:indle=0 acc:indge=0 acc:indeq=0"
+    },
+    "comment": "Big-M e^40 from the derived bound of exp(x): warning BigMLarge with the lost right-hand side. The objective is not checked: it can be wrong with this big-M",
+    "output": [ "BigMLarge", "lost" ]
   }
 ]

@@ -31,11 +31,11 @@ public:
     auto con = LinConLE{ indc.get_constraint().GetBody(),
         indc.get_constraint().rhs() };
     ConvertImplicationLE(binvar, indc.get_binary_value(),
-                         bnds.ub(), con);
+                         bnds.ub(), con, indc.GetName());
     con.negate();
     bnds.NegateBounds();
     ConvertImplicationLE(binvar, indc.get_binary_value(),
-                         bnds.ub(), std::move(con));
+                         bnds.ub(), std::move(con), indc.GetName());
     return Context::CTX_ROOT;
   }
 

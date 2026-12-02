@@ -346,6 +346,15 @@ Summary of recent updates to the AMPL MP Library
   *cvt:pre:funcbndtol* (default 1e-12) is the relative margin added to the
   computed bounds against rounding; a negative value restores the previous
   behavior.
+- New warning "BigMLarge" when the big-M linearization of an indicator
+  constraint, also one from a logical expression, uses a big-M above the
+  new option *cvt:bigM_max* (default 1e6; 0: no warning). Such a big-M can
+  come from large variable bounds or from the derived bounds above, as
+  `e^40 = 2.35e17` for `exp(x)` with `x <= 40`. Solvers can then accept
+  wrong points, as their tolerances are multiplied by it, and the
+  right-hand side can be lost to rounding, which the warning also
+  reports. The conversion is not changed: tighten the bounds, or use
+  native indicators where the solver accepts them.
 - Fixed a regression in 20261029: a second `AMPLSSolve()` on the same model
   (AMPLS C API) returned without solving. It now solves again; with
   emulated multiple objectives it reports that a repeated solve is not

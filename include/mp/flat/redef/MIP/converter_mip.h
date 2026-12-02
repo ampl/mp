@@ -489,6 +489,44 @@ public:
 public:
   double cmpEpsContinuous() const { return options_.cmpEps_; }
   double bigMDefault() const { return options_.bigM_default_; }
+  /// cvt:bigM_max: warning threshold for big-M values
+  double bigMMax() const { return options_.bigM_max_; }
+
+  /// Warn (key "BigMLarge") if the big-M of an indicator
+  /// linearization exceeds cvt:bigM_max.
+  /// Why: b==1 ==> body <= rhs becomes body + M*b <= U, with U the
+  /// body's upper bound (or cvt:bigM) and M = U - rhs (>= forms
+  /// alike with the lower bound). The solver's feasibility and
+  /// integrality tolerances act on M*b: a b within the integrality
+  /// tolerance of 1 relaxes the row by M times that tolerance, so a
+  /// large M lets solvers accept wrong points. Derived bounds can be
+  /// huge, e.g., e^40 = 2.35e17 for exp(x) at x <= 40.
+  /// The conversion is not changed; AddWarning() counts the cases.
+  /// @param U: the body bound used, @param rhs: the original rhs,
+  /// @param name: the indicator's name, can be empty.
+  void WarnIfBigMLarge(double U, double rhs, const char* name) {
+    const double M = U - rhs;          // as the row gets it, rounded
+    const double Mmax = bigMMax();
+    if (Mmax <= 0.0 || std::fabs(M) <= Mmax)
+      return;
+    // Rhs lost: with b = 1 the row means body <= U - M, which should be
+    // rhs; when M is so large that fl(U - rhs) absorbs rhs (e^40 - 5 ==
+    // e^40 in double), it is body <= 0 instead. A tiny relative
+    // tolerance ignores ordinary rounding of U - M.
+    const bool lost = std::fabs((U - M) - rhs)
+        > 1e-9 * std::max(1.0, std::fabs(rhs));
+    this->AddWarning("BigMLarge", fmt::format(
+        "An indicator constraint{}{}{} was linearized with big-M {:.6g}, "
+        "above cvt:bigM_max={:g}. Solvers can accept wrong points with "
+        "large big-M values, as their tolerances are multiplied by it.{} "
+        "Tighten the bounds of the variables involved, or let the solver "
+        "accept indicators natively if it can (acc:ind...).",
+        *name ? " '" : "", name, *name ? "'" : "", std::fabs(M), Mmax,
+        lost ? fmt::format(" Here the right-hand side {:.6g} is lost to "
+                           "rounding: the body bound is {:.17g}.", rhs, U)
+             : std::string()),
+        lost);                       // a lost rhs replaces the example
+  }
   double PLApproxRelTol() const { return options_.PLApproxRelTol_; }
   double PLApproxDomain() const { return options_.PLApproxDomain_; }
   /// Max abs value of a PL argument's domain for PL -> SOS2,
@@ -518,6 +556,7 @@ private:
     int complCvt_ = 0;
     double complCvtEps_ {1e-9};
     double bigM_default_ { -1 };
+    double bigM_max_ { 1e6 };
     double PLApproxRelTol_ { 1e-2 };
     double PLApproxDomain_ { 1e6 };
     double PLDomain_ { -1 };
@@ -552,8 +591,22 @@ private:
     this->GetEnv().AddOption("cvt:bigM cvt:bigm cvt:mip:bigM cvt:mip:bigm",
                        "Default value of big-M for linearization of logical constraints. "
                        "Not used by default. Use with care (prefer tight bounds). "
-                       "Should be smaller than (1.0 / [integrality tolerance])",
+                       "Should be smaller than (1.0 / [integrality tolerance]). "
+                       "See also cvt:bigM_max.",
                        options_.bigM_default_, -1.0, 1e100);
+    this->GetEnv().AddOption("cvt:bigM_max cvt:bigm_max "
+                             "cvt:mip:bigM_max cvt:mip:bigm_max",
+                       "Warn (\"BigMLarge\") when the linearization of an "
+                       "indicator constraint, also one from a logical "
+                       "expression, uses a big-M larger than this value "
+                       "(the big-M comes from the bounds of the constraint "
+                       "body, or from cvt:bigM). Larger big-M values can "
+                       "make solvers accept wrong points, as their "
+                       "feasibility and integrality tolerances are "
+                       "multiplied by it, and can lose the right-hand side "
+                       "to rounding. The conversion itself is not changed. "
+                       "0: no warning. Default 1e6.",
+                       options_.bigM_max_, 0.0, 1e100);
     this->GetEnv().AddStoredOption("cvt:compl cvt:complementarity",
                              MPCD( ModelAPIAcceptsAndRecommends(
                                      (const NLComplementarity*)nullptr) )

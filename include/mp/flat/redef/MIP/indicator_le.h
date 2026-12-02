@@ -27,7 +27,7 @@ public:
     auto bnds = GetMC().ComputeBoundsAndType(
           indc.get_constraint().GetBody());
     ConvertImplicationLE(binvar, indc.get_binary_value(),
-                         bnds.ub(), indc.get_constraint());
+                         bnds.ub(), indc.get_constraint(), indc.GetName());
     return Context::CTX_ROOT;
   }
 
@@ -36,8 +36,9 @@ protected:
   using Base::FoldIfFlagFixed;
 
   /// Linearize (b==val ==> c'x<=d) via big-M
+  /// @param name: the indicator's name for a warning, can be empty
   void ConvertImplicationLE(int b, int val,
-                   double body_ub, LinConLE con) {
+                   double body_ub, LinConLE con, const char* name = "") {
     /// TODO fail if lb>0 +report .iis if requested
     /// TODO skip if ub<0
     if (body_ub >= GetMC().PracticallyInf()) {
@@ -56,6 +57,7 @@ protected:
         GetMC().AddConstraint(con);
       return;
     }
+    GetMC().WarnIfBigMLarge(body_ub, con.rhs(), name);
     if (0==val)                                // left condition is b==0
       con.GetBody().add_term(-body_ub+con.rhs(), b);
     else {
