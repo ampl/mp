@@ -3,28 +3,21 @@ Summary of recent updates to SCIP for AMPL
 
 
 ## unreleased
-- Fix: a model the driver cannot convert, for example with the
-  unsupported `not alldiff(...)`, was reported with solve result 1
-  (`solved`), so that AMPL kept the previous variable values as if they
-  were a solution. It is now reported as `failure` (500), as in the other
-  drivers.
-- Fix: *mip:basis* could report a basis that did not belong to the
-  reported solution of the fixed problem (variables at their upper bound
-  with status *low*).
-- Native second-order cones (`acc:quadcone=2`): the cone coefficients were
-  passed to SCIP as square roots although SCIP squares them itself, so the
-  constraint was wrong (off by about 1e-2 in the objective on a test model).
-  Default settings pass quadratic constraints and were not affected.
+- Fix: native second-order cones (*acc:quadcone=2*) passed wrong
+  coefficients to SCIP. The default (quadratic constraints) was not
+  affected.
+- Fix: a model the driver cannot convert (e.g., `not alldiff(...)`)
+  was reported as `solved`, so AMPL kept the previous values; it is
+  now a `failure` (500).
 - Fix: with *sol:poolmode* 1 or 2 and a small *sol:poollimit*, the
-  reported solutions could miss the optimal one (the enumeration stops
-  after *sol:poollimit* solutions in no particular order). The best
-  solution of the solve is now always reported. The option's help text
-  showed default 0; the default is 2.
-- *sol:poolgap* help: with the best objective near 0, use
-  *sol:poolgapabs*.
-- Fix: a model exported with *tech:writemodel* (for example, CIP) that
-  had indicator constraints could not be read back correctly, as they
-  all had the same name; unnamed indicators now get unique names.
+  reported solutions could miss the optimal one; it is now always
+  reported. Help: the default of *sol:poolmode* is 2 (not 0); with
+  the best objective near 0, use *sol:poolgapabs*.
+- Fix: *mip:basis* could report a basis not matching the reported
+  solution of the fixed problem.
+- Fix: models with indicator constraints exported with
+  *tech:writemodel* (e.g., CIP) could not be read back.
+
 
 ## 20261029
 - 64-bit SCIP parameters (e.g., *lim:nodes*, *lim:totalnodes*,

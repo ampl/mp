@@ -3,50 +3,25 @@ Summary of recent updates to Gurobi for AMPL
 
 
 ## unreleased
+- Fix: wrong "optimal" solutions of some MIPs with general constraints
+  (e.g., if-then-else): InfUnbdInfo=1 (option *alg:rays*) is now set
+  for continuous models only, where rays are returned.
 - A primal starting point alone (without dual values) is now passed
-  to Gurobi (attribute PStart) for continuous models. It is used by the
-  NL barrier algorithm (*alg:optimalitytarget=1*) and by primal simplex;
-  dual values alone (DStart) are used by dual simplex. To stay near
-  the starting point, a small initial barrier parameter may be needed
-  (Gurobi 14: *nlbar:initmu*). New option *alg:startpartial=0*
-  restores the previous behavior.
-- Fix: with *mip:basis*, the reported variable values and objective
-  value are those of the solved fixed problem, as its basis and duals
-  are; the fixed problem can improve the continuous variables of a MIP
-  stopped early. Before, the MIP's values were reported with the fixed
-  problem's basis: on a MIP with several optimal points, a variable
-  could lie inside its bounds while its status said it was at a bound.
-  With several objectives (*obj:multi=1*), the fixed problem is no
-  longer solved (with a message): its basis and duals did not match the
-  MIP's values, which are reported.
-- Fix (AMPLS): with *mip:basis*, after the native model was changed to a
-  continuous one between solves, the report gave the duals and basis of
-  the previous solve's fixed model; and each repeated report kept a copy
-  of the fixed model until the solver was closed.
-- Fix: with *mip:basis*, when the solve of the fixed problem took exactly
-  one iteration, the solve message ended after that line; the MIP gap
-  line was missing.
-- Several objectives with *obj:multi=1* where one is quadratic or nonlinear:
-  the message now says that natively handled objectives must all be linear
-  and suggests *obj:multi=2* (MP emulation) or *cvt:quadobj=0* and
-  *cvt:nlobj=0*, which move quadratic and nonlinear objective terms into
-  constraints.
-- Fix: *mip:basis* on a model with nonlinear constraints reported zero
-  duals and the same basis status for every variable and constraint;
-  Gurobi has no duals for such models, so the fixed-model solve is
-  skipped, with a message.
-- Fix: *kappa_exact=2* wrote the exact condition number to the *.kappa*
-  suffix instead of *.kappa_exact*.
-- Fix: wrong "optimal" solutions of some MIPs with general (e.g.,
-  if-then-else) constraints: parameter InfUnbdInfo=1, set by default for
-  unbounded rays (option *alg:rays*), is now set for continuous models
-  only, where rays are returned.
-- Suffix *.funcnonlinear* on nonlinear constraints is ignored with a
-  warning, as the *.funcpiece...* suffixes are (they apply only to
-  function constraints, *acc:_expr=0*). The same holds for *.global*,
-  which is read only when *.funcnonlinear* is not declared.
-- *iis:find*: a warning when Gurobi does not report the IIS membership of
-  the nonlinear constraints; their *.iis* values are then not set.
+  (PStart) for continuous models, used by the NL barrier
+  (*alg:optimalitytarget=1*) and primal simplex; dual values alone
+  (DStart) by dual simplex. A small initial barrier parameter
+  (*nlbar:initmu*) may help to stay near the start.
+- *mip:basis*: the reported values and objective are those of the
+  solved fixed problem, consistent with its basis and duals. The fixed
+  solve is skipped, with a message, for several objectives
+  (*obj:multi=1*) and for nonlinear constraints (before: zero duals and
+  a uniform basis). The MIP gap line was missing when the fixed solve
+  took one iteration.
+- Fix: *kappa_exact=2* wrote to *.kappa* instead of *.kappa_exact*.
+- Native multiple objectives with a quadratic or nonlinear one: the
+  message suggests *obj:multi=2* or *cvt:quadobj=0 cvt:nlobj=0*.
+- *iis:find* warns when Gurobi does not report the IIS membership of
+  nonlinear constraints.
 
 
 ## 20261119

@@ -3,386 +3,72 @@ Summary of recent updates to the AMPL MP Library
 
 ## Unreleased
 
-- Fix: MP2NL with the ASL drivers gurobiasl, cplexasl and xpressasl
-  approximated squares such as `x^2` piecewise-linearly since release 4.0.4,
-  because these configurations do not accept powers and the converter
-  quadratized squares only for solvers taking quadratic constraints
-  directly. Squares are now passed as quadratic terms also with NL output;
-  *cvt:quadcon=0* restores the approximation.
-- The conversion loop now visits every constraint type in each pass
-  before it starts a new one (*cvt:fullsweep=1*, default). Items that
-  a conversion creates for a type converted earlier, such as the
-  squares of a linearized product `x*y`, wait for the next pass, so
-  they collect the directions of all constraints of the pass. Before,
-  a product used both in a constraint bounded above and in an
-  expression maximized got two approximations of the same squares,
-  which could make HiGHS much slower. *cvt:fullsweep=0* restores the
-  previous order. The new diagnostic option *cvt:chk:latectx=1* warns
-  with the number of directions that arrived for items already
-  converted for a narrower one.
-- When quadratic constraints are linearized (HiGHS, or
-  *cvt:quadcon=0*, or *acc:quad...=0*), products `x*y` of variables
-  in constraints, in nested expressions such as `abs(x*y)` or
-  `(y-x^2)^2`, and in a quadratic objective not passed to the solver,
-  are now replaced by new variables when the model is read
-  (*cvt:mip:mulflat*, default 15). A square used both by such a
-  product and elsewhere, as `x^2` in `x*y + x^2 <= 1`, is then
-  approximated once for both directions, instead of a second time
-  for a copy of `x`. *cvt:mip:mulflat=0* restores the
-  previous behavior; its bits select the parts of the change.
-- A product `x*y` linearized through squares (HiGHS, or
-  *cvt:quadcon=0*, or *acc:quad...=0*, for factors that are not
-  integer with small domains) is now approximated as
-  `((x+y)^2-(x-y)^2)/4`, with two squares of its own, instead of
-  `((x+y)^2-x^2-y^2)/2`. Squares of the factors used elsewhere, such
-  as `x^2 <= 8`, keep their one-sided approximation. Models in which
-  many products share the same factors can become larger; new option
-  *cvt:mip:prodsq=0* restores the previous form.
-- Fix (since 20261029): a piecewise-linear term whose argument lies
-  entirely beyond its last breakpoint (or before its first one), by
-  bounds known from linear constraints, for example `<<0,5; 1,-1,1>> x`
-  with `x >= 10` as a constraint, made the model infeasible with native
-  SOS2 (SCIP, COPT, or *acc:pl=0*), or failed with "PLInfBound"
-  otherwise. The term is now converted as the linear function of that
-  end segment.
-- Fix (since 4.2.0): with *cvt:pre:disj2ind* (default), the conversion
-  time of a wide disjunction or reified conjunction, such as
-  `exists {i in 1..N} x[i] >= 5` or `z = 1 <==> forall {i in 1..N}
-  x[i] <= 5`, grew quadratically with N (about 3 seconds at N = 80000).
-  It now grows linearly.
-- Fix: the recognition of signed powers (*cvt:pre:signpow*, used by
-  Gurobi) dropped the coefficient of a square factor, as in
-  `sqrt(4*x^2)*x`, or `d*u` with a defined variable
-  `d = 3*abs(u)*abs(u)`, which gave a wrong optimum. Such factors are
-  now kept as they are.
-- Fix: when a product of continuous variables `x*y` was linearized
-  through squares (HiGHS, or *cvt:quadcon=0*, or *acc:quad...=0*),
-  a square also used in a constraint of one direction, such as
-  `x^2 <= 8`, was approximated for that direction only: a point
-  violating the model could be returned as optimal.
-- Fix: with solvers that receive nonlinear expressions (for example,
-  SCIP), an expression used both in the objective and in a constraint,
-  such as `x*abs(x)` maximized and bounded above, was passed for the
-  objective's direction only: a point violating the constraint could be
-  returned as optimal.
-- Numeric decisions of the converter stay exact by default, as before:
-  they use the numbers that AMPL writes to the NL file, without any
-  tolerance. (AMPL writes `(x + 1)/3` as `0.333..*x + 0.333..`, so a
-  decision can differ from AMPL's own evaluation of `(5 + 1)/3`.)
-  New options make them tolerant, all off (0) by default:
-  *cvt:pre:inteps* (synonyms *pre:inteps*, *cvt:pre:roundintbnd*,
-  *roundintbnd*): integrality
-  tolerance for data near integers, like AMPL's *presolve_inteps*. With
-  a positive value, bounds of integer variables, right-hand sides of
-  comparisons of integer-valued expressions, compared constants and
-  *numberof* values within it of an integer are taken as that integer
-  (`x <= 0.3/0.1`, i.e., 2.9999999999999996, then allows `x = 3`).
-  Values from 0.5 are rejected. By default, round such data in the
-  model. *cvt:pre:cmptol*: absolute tolerance of comparisons in logical
-  expressions decided from the bounds of their expressions (`x >= 4`
-  with `x <= 3.9999995` is then not decided false; a strict comparison
-  is decided false within it). *cvt:pre:ulps*: a margin, in units in
-  the last place, for rounding errors of bounds the converter computes,
-  at most 0.25; with it, bounds of integer variables are also rounded,
-  and an equality's right-hand side within the margin of a bound of its
-  expression is set to that bound. The computed bound of
-  `0.333..*x + 0.333..` at `x <= 5` is 1.9999999999999998; with
-  *cvt:pre:ulps=16*, `(x + 1)/3 >= 2 ==> y >= 3` is not decided false,
-  and `floor((2*x - y)/3)` keeps an attainable bound 4. Writing such
-  expressions with integer coefficients (`x + 1 >= 6`, `div`) avoids the
-  issue. New option *cvt:pre:ulpsmax* (default 16), like AMPL's
-  *presolve_intepsmax*: warnings *ulps_decision* and *ulps_round_bound*
-  when such a decision or bound would change with *cvt:pre:ulps* raised
-  to this value; the results stay exact.
-- Fix: a non-strict comparison of a continuous expression close to its
-  bound, for example `x <= 5e-5 or y >= 1` with `x` in `[0, 1e-4]`,
-  was replaced by equality to the bound (`x == 0`), which cut off
-  solutions or made the model infeasible; and `not (1e-5*x > 5e-5)`
-  could make a model infeasible.
-- With *cvt:pre:ulps* > 0, an equality whose right-hand side differs
-  from a bound of its expression only by rounding error, such as
-  `0.3*b == 0.1*3` for a binary `b`, holds at that bound (by default it
-  is false there, as AMPL evaluates it).
-- The gap *cvt:mip:eps* of a strict comparison of a continuous
-  expression closer to a bound of the expression than the gap is clipped
-  to that bound: `b <==> x < 5e-5` with `x >= 0` holds at `x = 0`, as
-  before, when it was rewritten as `x == 0` (see the fix above). If the
-  bound is closer than the solver's feasibility tolerance, the two sides
-  are not separated within it. A warning (*strict_cmp_eps*) when the gap
-  is not smaller than the range of the expression (for example,
-  `1e-6*x < 3e-6` with `x` in `[0, 6]`, which then holds at `x = 0`
-  only).
-- Fix: with *cvt:pre:ineqrhs=0*, a strict comparison of an integer
-  expression with a fractional right-hand side, such as `x < 3.5`,
-  excluded `x = 3`.
-- New option *cvt:uenc:maxdom* (default 10000): largest domain of an
-  integer variable for its unary encoding (one binary variable per
-  value). Larger domains use reified inequalities for each compared
-  value. Before, domains up to 1e7 values were encoded, which could
-  exhaust memory, for example with `x != 4` for `x` in `0..100000`.
-  *cvt:uenc:maxdom=10000001* restores the previous limit (faster for
-  *alldiff* and similar expressions that compare many values of a
-  larger domain).
-- Fix: *sol:chk:mode* bits 64 and 128 reported false violations of
-  expressions such as `count` or `max` whose solver value lies on the
-  side allowed by their use (for example, a count required to be at
-  least 2), and bits 4 and 128 of unary encodings.
-- New option *sol:chk:logtol* (synonym *chk:logtol*), default 1e-6 (the
-  value used before through *sol:chk:feastol*): tolerance of truth values
-  inside logical expressions in the solution check (non-strict
-  comparisons, integrality in `floor`, `ceil`, `round`, *numberof*),
-  separate from *sol:chk:feastol*, which measures violations. 0: exact
-  evaluation, as in AMPL. A non-strict comparison within *sol:chk:logtol*
-  of its boundary may take either truth value, as in 20261029; outside
-  that band, a wrong truth value is reported as a violation of 1, also
-  when the compared constant is large (such as `x >= 2.4e6`).
-- Fix: `numberof x in (...)` with a variable `x` could give a wrong
-  optimum when `x` came after the compared expressions in the NL file
-  (for example, with `abs()` elsewhere in the model): preprocessing
-  (*cvt:pre:sort*) reordered `x` with the compared values.
-- Change: the result bounds of `floor`, `ceil`, `round`, `trunc` and
-  `div` are now passed to the solver (see below). For fractional
-  expressions whose computed bound misses an attainable integer by a
-  rounding error, such as `floor((x + 1)/3)` at `x <= 5`
-  (1.9999999999999998 instead of 2), that bound can cut off the optimum,
-  which 20261029 found: warning *ulps_round_bound*; set *cvt:pre:ulps*,
-  or use integer operations (`(x + 1) div 3`).
-- Fix: `numberof` with compared expressions such as `max()`, `min()`,
-  `abs()` or another `numberof` failed with "Part of expression
-  redefinition could be lost" or, with a nested `numberof`, could give a
-  wrong optimum.
-- Fix (since 4.2.1): when quadratic constraints were not accepted
-  (*acc:quadle*, *acc:quadeq* or *acc:quadge* set to 0) and powers
-  were not accepted either (CPLEX, or Gurobi with *acc:powconstexp=0*),
-  a model with a square such as `x^2 + z >= 1` was converted endlessly,
-  with growing memory. Such powers are now converted without
-  quadratic constraints: exactly for integer arguments, otherwise by
-  piecewise-linear approximation.
-- Fix: the direction in which an expression was linearized could
-  rely on bounds of its result which the solver did not receive (with
-  the default *cvt:pre:boundsbest=0*), for example in
-  `min(3*x2, 0.5*x4 - 3)^2 > 3.5` or `max(x,1)*max(y,1) >= 12`: a
-  point violating the model was returned as optimal, or an infeasible
-  model as solved. Where the sign of a factor, of a power argument or
-  the order of if-then-else branches is known only from such bounds,
-  these bounds are now submitted. With solvers that accept nonlinear
-  expressions (SCIP, MP2NL), this now also holds where such a factor
-  is passed as an expression: before,
-  `max(x,1)^3 * max(y,1)^3 >= 12` or
-  `log(max(x,1)) * log(max(y,1)) >= 0.5` gave a wrong optimum.
-- Fix (since 20261029): a product or power of `abs`, `min` or `max`
-  with an integer factor, such as `abs(x)*y >= 12`, `abs(x)^2 >= 5` or
-  `(abs(u) - 3)^3 >= 2`, failed with "Part of expression redefinition
-  could be lost" when linearized (HiGHS, or *acc:quad...=0*). The exact
-  linearization of the product now keeps the direction its factors were
-  converted for. The same error also occurred, already before 20261029,
-  with such odd powers on solvers that accept quadratic constraints
-  (CPLEX, COPT), and with `x^(abs(u) - 3)` for `x >= 1`.
-  A factor of a product whose other factor keeps its sign is now
-  converted for one direction only, also in models that worked before;
-  options *cvt:pre:ctx:<type>=0*, for example *cvt:pre:ctx:quadfn=0*
-  for quadratic expressions, restore the two-sided conversion.
-- Starting points for continuous models (no unfixed integer variables,
-  also after reformulation), and for solvers without MIP starts: incoming
-  primal values (for example, from `let x := ...` or `var x := ...`)
-  are now passed to the solver without dual values, and dual values
-  without primal values. Previously a starting point was passed only
-  when AMPL sent both, so some drivers ignored a primal start alone,
-  for example for nonlinear barrier algorithms. Primal or dual values are passed only
-  if AMPL sent them; a variable without an initial value gets 0, moved
-  into its bounds. A warning reports incoming primal values that the
-  driver does not pass for the model (for example, COPT takes an LP
-  start only with both primal and dual values), and incoming dual values
-  when no primal values are passed either. New option
-  *alg:startpartial* (default 3); *alg:startpartial=0* restores the
-  previous behavior. A solver or algorithm may still ignore an
-  incomplete start. With *alg:start=2*, the incoming basis is not used
-  also with an incomplete start.
-- Clarified: *alg:start=0* does not disable an incoming LP basis; use
-  *alg:basis=0* for that.
-- Fix: the solver's name and version, for example "COPT 9.0.0: ", appeared
-  twice at the start of the solve message wherever the output is not a
-  terminal (notebooks, IDEs, logs, captured output). When AMPL runs the
-  solver, drivers now ask AMPL to skip the repeated name in the solve
-  message, as the ASL-based drivers do; the output in a terminal and AMPL's
-  `solve_message` are unchanged. Run by another program with `-AMPL` (for
-  example, Pyomo), drivers no longer print backspaces, and the message in
-  the solution file has none.
-- Fix: some errors, for example reading a corrupt NL file, were reported
-  with solve result 1 (`solved`), so that AMPL kept the previous values of
-  the variables as if they were a solution. Such errors are now reported as
-  `failure` (500). The AMPLS C API functions now return an error's solve
-  result code whenever it is above 99 (for example, 150 for a failed
-  solution check with *chk:fail*), not only codes 200..599.
-- AMPLS C API: new `AMPLSGetSolveResult()` gives the solve result code
-  (AMPL's `solve_result_num`) of the last solve, or of the last failed
-  call. The return value of `AMPLSSolve()` and the other calls is 0 on
-  success, whatever the solve result.
-- Fix: the solution check missed fractional values of integer variables
-  unless they were below 0.5 in absolute value (for example, 10.5 passed).
-  Now such values are reported ("variable integrality", or "aux var
-  integrality" for variables added by reformulations). The default of
-  *sol:chk:inttol* is raised from 1e-5 to 1e-4; the new *sol:chk:inttolrel*
-  (default 0, off) adds a relative tolerance for very large values. If the
-  solver runs with a larger integrality tolerance, raise *sol:chk:inttol*;
-  *sol:chk:inttol=0.5* turns the integrality check off.
-- Messages that refer to variables or constraints (solution check
-  warnings, contradictory bounds, errors in constraints, SDP matrix
-  errors) suggest `option <solver>_auxfiles rc;` when AMPL did not pass
-  names; when it did, the AMPL name is shown next to `_svar[i]` or
-  `_scon[i]`. Warnings about contradictory bounds of a variable are now
-  titled "Contradictory variable bounds" and, for bounds deduced by the
-  conversion, "Contradictory deduced bounds" (were "_svar bounds" and
-  "_svar best-known bounds").
-- Fix: when a model was solved repeatedly through the AMPLS API, the solve
-  message of each report repeated the notes of the earlier solves.
-- Option `cvt:pre:vbnd` is now called `cvt:pre:domsync` (synonym
-  `domsync`); `cvt:pre:vbnd` and `vbnd` remain accepted.
-- `1^x` in an NL file not written by AMPL (AMPL simplifies it) is taken as
-  the constant 1, instead of an exponential with base 1, which the
-  piecewise-linear approximation could not handle.
-- Fixed false infeasibility when linearizing a product with a bounded integer
-  factor whose original NL bounds are fractional.
-- Fixed `div`, `mod`, `floor`, `ceil`, `round` and `trunc`:
-  - the bounds of their results that follow from the bounds of the
-    arguments are now passed to the solver also when *cvt:pre:boundsbest*
-    is off (MP2NL's default). Without them, a solver behind MP2NL that
-    linearizes logical expressions stopped with "Set bounds on variables
-    participating in logical expressions", and SCIP could report a wrong
-    optimum;
-  - `x div y` with a variable divisor whose `abs(y)` also appears in the
-    model stopped with "Part of expression redefinition could be lost".
-- Contradictory equalities of an integer variable (`x == 1 and x == -1`)
-  stopped with the error "vector"; the model is now reported infeasible.
-- Fixed *alg:feasrelax* with Gurobi, CPLEX, COPT and HiGHS: constraints and
-  variables that the conversion adds (for example, for `abs()`, `max()` or
-  logical expressions) could be relaxed at no cost, so a reported "solved"
-  relaxation could violate the original constraints. They are no longer
-  relaxed. Limitations: logical constraints are in general not relaxed
-  (their linearization consists of added constraints, and solvers do not
-  relax native ones); and the converter deduces variable bounds from the
-  constraints, which are not relaxed: they can simplify other constraints
-  away, and contradictory deduced bounds are passed to the solver
-  (*cvt:pre:infeasvarbnd=0*), so a relaxation can be costlier than needed
-  or still violate a constraint. AMPL's presolve also turns constraints of
-  one variable into bounds; use `option presolve 0;` to relax them as
-  constraints.
-- New warning when the domain of a divisor of `/`, `div` or `mod`
-  contains 0: the divisor is treated as nonzero in the whole model, also
-  where the division is not evaluated (for example, in an if-then-else
-  branch not taken).
-- Warnings and error messages are wrapped at 60 characters (tables and
-  explicit line breaks are kept). New option *tech:msgwidth* sets the
-  width; 0 restores the previous, unwrapped output.
+**Changed behavior at default options**
 
-- Fixed wrong results of the conversion of logical constructs (all solvers):
-  - a comparison shared by a disjunction and an if-then-else condition lost
-    one of its two implications when the if-then-else result was bounded by a
-    strict comparison (`<`, `>`);
-  - an integer variable fixed at a fractional value (`2*x == 1`) was made
-    continuous and the model reported optimal;
-  - `abs()` of a variable fixed at a negative value made `abs(x) > c` infeasible;
-  - comparisons `x == c` for constants outside the domain of a variable that was
-    fixed later were left free in the unary encoding, so infeasible models
-    were reported optimal;
-  - contradictory bounds of an auxiliary variable stopped the conversion with
-    an error instead of reporting infeasibility;
-  - a domain hole of a variable (from `not (x != 0 and x != 3)`) made the
-    rewriting of `x == ub` and `x >= ub` recurse endlessly (stack overflow).
+- **Linearized products and squares** (HiGHS, or *cvt:quadcon=0*, or
+  *acc:quad...=0*): `x*y` is now `((x+y)^2-(x-y)^2)/4`, and a square
+  shared by several uses is approximated once for all of them. This
+  fixes optima violating e.g. `x^2 <= 8` next to `x*y`; models with many
+  products of the same factors can grow. Previous forms:
+  *cvt:mip:prodsq=0*, *cvt:mip:mulflat=0*, *cvt:fullsweep=0*,
+  *cvt:pre:ctx:<type>=0*.
+- **Result bounds of `floor`, `ceil`, `round`, `trunc`, `div`** are
+  passed to the solver. Where a rounding error makes such a bound miss
+  an attainable integer, as in `floor((x+1)/3)`, it can cut off the
+  optimum: warning *ulps_round_bound*. Use `div`, integer coefficients,
+  or *cvt:pre:ulps* (below).
+- **Starting points** of continuous models: primal values are passed
+  without dual values, and the reverse (*alg:startpartial*; 0: only
+  together). See [MP Features Guide: Warm start](https://mp.ampl.com/features-guide.html#warm-start).
+- **Solution check** reports fractional values of integer variables
+  again (missed unless below 0.5), with *sol:chk:inttol* default 1e-4
+  (was 1e-5). A wrong truth value inside a logical expression is
+  reported as a violation of 1. See [MP Modeling Guide: Tools & details
+  — Automatic solution check](https://mp.ampl.com/modeling-tools.html#automatic-solution-check).
+- Reformulation: integer domains up to 10000 values are unary-encoded
+  (was 1e7, which could exhaust memory; *cvt:uenc:maxdom*); linear
+  subexpressions are inlined into other definitions, within a fill limit
+  (*cvt:pre:unnest*, *cvt:pre:agglinfill*); indicators whose flag
+  becomes fixed are replaced by their implied constraint
+  (*cvt:pre:indfixedflag=0*: kept); result bounds of `exp`, `a^x`, `log`
+  follow from their argument, so big-M works for them
+  (*cvt:pre:funcbndtol*; negative: previous bounds).
+- Errors such as a corrupt NL file give `failure` (500), not `solved`.
 
-- Option `cvt:pre:infeasvarbnd`: with 1, the converter declares the model
-  infeasible when the bounds of a variable, also best-known bounds deduced
-  by the converter, become contradictory. Default 0 (as before): a warning
-  is given and the bounds are passed on to the solver; Xpress, SCIP and
-  COPT then stop with an error if such a variable is an indicator binary
-  ("not a binary variable"). MP2NL uses default 1, because several NL
-  subsolvers stop with an error on such bounds.
-- With *cvt:pre:inteps* or *cvt:pre:ulps* positive (see above), the
-  bounds of integer and implied-integer variables are rounded inwards; a
-  bound within the tolerance of an integer is that integer. By default
-  they are passed as computed.
-- An indicator constraint whose flag became fixed only after the indicator
-  was created (for example, `if x <= 1 then ...` with `x <= 1` implied by
-  another constraint) made Xpress and SCIP stop with an error ("not a binary
-  variable"). Such indicators are now replaced by their implied constraint,
-  or dropped: option `cvt:pre:indfixedflag` (default 1; 0 restores the old
-  behavior; off with `cvt:pre:all=0`).
-- Linear (and quadratic) subexpressions are now also inlined into the
-  expressions defining other variables, for example the linearization of
-  `not` inside an equivalence. With NL output (MP2NL, `acc:_expr=1`), such
-  linear terms were written as nonlinear expressions; CPLEX and Xpress
-  through MP2NL then rejected the model ("not convex quadratic"), and
-  nonlinear solvers received linear parts as nonlinear. New bit 32 of
-  option `cvt:pre:unnest` (default now 63).
-- The inlining of shared subexpressions is limited by the fill it can cause
-  (upper bound (u-1)(k-1)-2 for k terms and u uses): options
-  `cvt:pre:agglinfill` (default 10) and `cvt:pre:aggquadfill` (quadratic terms
-  only, default -1: no limit). A linear subexpression not inlined stays a
-  variable with its linear definition and the bounds implied by it.
-  `cvt:pre:unnest=31 cvt:pre:agglinfill=-1` restores the old behavior.
-- Fixed a wrong result with expressions passed to the solver (e.g., Gurobi 14,
-  `acc:_expr=1`): a function result relaxed to one inequality by context
-  (e.g., `v <= exp(.)` inside `log(1 + v^2)`) lost its implied bounds
-  (`v >= 0`), on which the context relied. They are now passed to the solver.
+**Correctness fixes**
 
-- Fixed wrong results of the multi-objective emulator with nonlinear
-  objectives (for example `exp(x)`) when the first objective has a negative
-  `.objweight`: the pass objective's nonlinear part was relaxed in the wrong
-  direction, so a solver could report an unbounded or a wrong optimal
-  solution. Solvers that take nonlinear objectives natively were affected
-  with `cvt:nlobj=0` or when the objective was reformulated.
-- Fixed a wrong objective in models with a convex quadratic objective whose
-  squared terms have a coefficient other than 1 (for example `maximize
-  3*x - 0.8*x^2`) when the model also has quadratic constraints recognized
-  as second-order cones: the objective's cone used the coefficient instead of
-  its square root, so the objective term was off (0.8 became 0.64).
-  Observed with BARON through MP.
-- Fixed second-order cones whose first variable is fixed by its bounds,
-  for solvers that receive the cone as a quadratic constraint (for example
-  Gurobi, Xpress, CPLEX, BARON): `sqrt(x^2 + y^2) <= t` with `t` fixed at 3
-  became `x^2 + y^2 <= 3` instead of `<= 9`. A negative fixed value keeps
-  the constraint infeasible.
-- Fixed a regression in 20261029: with variable names passed to the solver
-  (for example `option highs_auxfiles rc;`), HiGHS failed some logical
-  models with "Error -1 for call ... Highs_passColName". Columns that MP
-  adds for constant values now get generated names (`_svar<n>_`).
-- Result bounds of `exp`, `a^x`, `log` and `log10`/`log_a` now follow
-  from the bounds of their argument (they were only `>= 0` for the
-  exponentials and unbounded for the logarithms). Logical and indicator
-  constraints that contain such a function with a bounded argument, for
-  example `b == 0 ==> exp(x) <= 2` with `x <= 5`, no longer stop with
-  "Set bounds on variables participating in logical expressions" when the
-  solver needs big-M (`acc:ind...=0`, or no native indicators). New option
-  *cvt:pre:funcbndtol* (default 1e-12) is the relative margin added to the
-  computed bounds against rounding; a negative value restores the previous
-  behavior.
-- The help of *alg:feasrelax* and *iis:find* now notes that presolve can
-  make their results refer to transformed constraints; for exact results,
-  use `option presolve 0;` in AMPL and *cvt:pre:all=0*.
-- The error "PLInfBound" (the argument of a piecewise-linear expression is
-  unbounded) now names that argument, for example `_svar[1] (x)`; the
-  AMPL name is shown when names are passed (`option <solver>_auxfiles rc;`).
-- New warning "BigMLarge" when the big-M linearization of an indicator
-  constraint, also one from a logical expression, uses a big-M above the
-  new option *cvt:bigM_max* (default 1e6; 0: no warning). Such a big-M can
-  come from large variable bounds or from the derived bounds above, as
-  `e^40 = 2.35e17` for `exp(x)` with `x <= 40`. Solvers can then accept
-  wrong points, as their tolerances are multiplied by it, and the
-  right-hand side can be lost to rounding, which the warning also
-  reports. The conversion is not changed: tighten the bounds, or use
-  native indicators where the solver accepts them.
-- Fixed a regression in 20261029: a second `AMPLSSolve()` on the same model
-  (AMPLS C API) returned without solving. It now solves again; with
-  emulated multiple objectives it reports that a repeated solve is not
-  supported.
-- AMPLS C API: `AMPLSSolve()` now returns 0 on success; on failure, a
-  nonzero solve result code or -1, as `AMPLSLoadNLModel()` does. An
-  error during the solve (for example, a failing solver call or the
-  repeated solve above) no longer escapes from `AMPLSSolve()` as a C++
-  exception, which could terminate the calling program. Its message is
-  among `AMPLSGetMessages()`. After a failed solve, report the error with
-  `AMPLSReportError()` if needed, not with `AMPLSReportResults()`, which
-  would report the previous solve. Existing callers keep working.
+- Logical constructs: wrong optima or false infeasibility with
+  comparisons near a bound, strict integer comparisons with fractional
+  right-hand sides, fixed variables, domain holes, `numberof`, and
+  contradictory bounds or equalities (errors instead of infeasibility).
+- Wrong optima or conversion errors where a linearization relied on
+  bounds the solver did not receive, where an expression is shared by
+  objective and constraints, with `abs`/`min`/`max` in products and
+  powers, signed powers with a coefficient, cones, emulated multiple
+  objectives with nonlinear objectives and negative `.objweight`, and
+  integer factors with fractional NL bounds.
+- Regressions in 20261029: piecewise-linear terms whose argument lies
+  beyond an end breakpoint (infeasible, or "PLInfBound"); endless
+  conversion of squares with *acc:quad...=0* on solvers without native
+  powers; quadratic conversion time of wide disjunctions; HiGHS with
+  `highs_auxfiles rc` ("Highs_passColName").
+- *alg:feasrelax* no longer relaxes variables and constraints added by
+  the conversion. MP2NL with ASL subsolvers: see its changelog.
+
+**New options and messages**
+
+- Opt-in tolerances for numeric decisions, all 0 (exact, as before):
+  *cvt:pre:inteps* (like AMPL's *presolve_inteps*), *cvt:pre:ulps*,
+  *cvt:pre:cmptol*; warning *ulps_decision* (*cvt:pre:ulpsmax*). See
+  [MP Modeling Guide: Numerical accuracy — Data in logical expressions are used exactly](https://mp.ampl.com/modeling-numerics.html#data-in-logical-expressions-are-used-exactly).
+  Also new: *sol:chk:logtol*, *sol:chk:inttolrel*,
+  *cvt:pre:infeasvarbnd*; *cvt:pre:vbnd* is renamed *cvt:pre:domsync*.
+- Messages are wrapped at 60 columns (*tech:msgwidth=0*: unwrapped),
+  give AMPL names or suggest `option <solver>_auxfiles rc;`, and show
+  the solver name once. New warnings: big-M above *cvt:bigM_max* (1e6),
+  divisor domain containing 0, strict-comparison gap *cvt:mip:eps* too
+  wide (*strict_cmp_eps*).
+
 
 ## 20261029
 

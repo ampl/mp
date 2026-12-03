@@ -3,36 +3,10 @@ Summary of recent updates to MOSEK for AMPL
 
 
 ## unreleased
+- Fix: with an infeasibility certificate, the driver stopped with
+  "Unknown Mosek VBasis value: 6"; no *.sstatus* is returned for it.
 - Fix: *writeprob* used generic names (x0, con0) instead of the AMPL
   names when name files were available.
-- Fix: after an interrupted solve (Ctrl-C), a later solve in the same
-  process (AMPLS API) stopped at once.
-- Fix: with an infeasibility certificate, the driver took its status
-  keys for a basis and stopped with "Unknown Mosek VBasis value: 6".
-  A certificate has no basis: no *.sstatus* is returned for it.
-- Support MOSEK 12.0 BETA alongside MOSEK 11. With MOSEK 12:
-  - Free simplex runs dual and primal simplex concurrently and is
-    deterministic with several threads. *alg:method* values 6 and 7
-    (the "new" simplex of MOSEK 11) select dual and primal simplex.
-    New *alg:method* values: 9 = primal-dual simplex, 10 = concurrent
-    optimizer (both experimental).
-  - For linear problems the interior-point optimizer returns only the
-    basic solution by default (MOSEK 11: both). The driver always used the
-    basic solution when there was one, so results are unchanged;
-    *bar:basis=0* returns the interior-point solution. MOSEK's
-    *MSK_IPAR_REQUEST_INTPNT* is available through *tech:optionnative*.
-  - *pre:folding*: folding is also used when a basic solution is required;
-    value 2 (MOSEK 11's "unless basic") now means 1 and the default is 1.
-  - *lp:solveform* and *bar:solveform* are one setting
-    (*MSK_IPAR_SOLVE_FORM*).
-  - New options *bar:neartol* and *lp:concdeterministic*.
-  - New termination codes (ticks limit, ill-conditioned basis) are
-    reported as time limit and numerical trouble.
-  - The solver version shown by *-v* includes the vendor's state
-    (e.g. "12.0.1 BETA").
-  - Parameters removed by MOSEK 12 (e.g. *MSK_IPAR_SIM_NON_SINGULAR*,
-    *MSK_IPAR_SIM_REFORMULATION*, *MSK_IPAR_SIM_SAVE_LU*) are rejected
-    by MOSEK if given through *tech:optionnative*.
 
 
 ## 20261029

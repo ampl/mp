@@ -3,16 +3,16 @@ Summary of recent updates to HiGHS for AMPL
 
 
 ## Unreleased
-- Fix: *alg:feasrelax* reported "solved" when the model could not be
-  repaired by relaxing the allowed elements (infinite relaxation cost);
-  now "infeasible".
-- Fix: *alg:feasrelax* on a model with integer variables reported the
-  MIP gap and bound of the solve before the relaxation.
-- Fix: with *alg:feasrelax*, a variable or constraint with lower bound >
-  upper bound (e.g., contradictory bounds passed on by
-  *cvt:pre:infeasvarbnd=0*) gave an unrelaxed point reported as a relaxed
-  solution, because HiGHS does not relax such bounds. Such a result
-  is now reported as a failure.
+- Changed: products and squares of continuous variables are linearized
+  in a new form, which fixes optima violating some quadratic
+  constraints; models with many products of the same factors can grow.
+  See the MP library changelog for the options of the previous forms.
+- Fixed a regression in 20261029: with variable names passed
+  (`option highs_auxfiles rc;`), some logical models failed with
+  "Error -1 for call ... Highs_passColName".
+- Fix: *alg:feasrelax* reported "solved" for models that cannot be
+  repaired, and wrong MIP gap and bound.
+
 
 ## 20261029
 - Fix an assertion failure in Windows Debug builds during MIP basis

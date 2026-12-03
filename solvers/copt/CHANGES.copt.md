@@ -2,35 +2,20 @@ Summary of recent updates to COPT for AMPL
 ==========================================
 
 ## Unreleased
-- Fix: a model whose constraints are all quadratic (no linear ones)
-  failed with "code 1: memory allocation" when it had primal and dual
-  initial values, for example on every re-solve in AMPL, which sends the
-  values of the previous solve. The primal values are now used as a start
-  of the nonlinear solver, without a warning that they are not used.
-- Fix: a failed COPT call is reported with COPT's own return code and
-  message; before, every failure showed "code 1: memory allocation".
-- Several objectives with `obj:multi=1` (COPT's native multi-objective
-  optimization) where one is quadratic: the quadratic objective was dropped
-  silently and the solve returned the optimum of the linear objectives. The
-  driver now stops with a message; use `obj:multi=2` (MP emulation), a
-  single objective, or `cvt:quadobj=0` and `cvt:nlobj=0`, which move quadratic and
-  nonlinear objective terms into constraints so that all objectives are
-  linear.
-- A cone made of a single native COPT cone no longer also adds the same
-  cone again as affine cones.
-- Fix: the solution pool reported only the solutions with the best
-  objective value when that value was 0, as if *sol:poolgap* were 0.
-- Fix: *alg:feasrelax=4* to *6* with an unbounded second phase reported
-  "solved" with an objective of -1e+30; now "unbounded" (result 300).
-- Support COPT 9 Beta alongside COPT 8.0.6.
-- With COPT 9 Beta, new choices include hybrid LP (*alg:method=7*),
-  deterministic concurrent LP (*alg:method=4 lp:concurrentmode=4*), barrier orderings
-  *lp:barorder=3..6*, and *mip:startmode=3* for hierarchical multi-objective
-  optimization.
-- Add *mip:concurrent* (*concurrentmip*) for COPT 9. Values 0 or 1 disable
-  concurrent MIP; the default -1 retains the vendor's automatic selection.
-- The new options and values require COPT 9. COPT 8 retains its
-  existing choices; unsupported values are rejected.
+- Fix: with native multiple objectives (*obj:multi=1*), a quadratic
+  objective was dropped silently. The driver now stops with a message;
+  use *obj:multi=2* (MP emulation), or *cvt:quadobj=0 cvt:nlobj=0*.
+- Fix: a model with only quadratic constraints failed with "code 1:
+  memory allocation" when it had primal and dual initial values, e.g.
+  on every re-solve. Other COPT failures also showed that message;
+  they now show COPT's own code and text.
+- Fix: the solution pool kept only the best solutions when the best
+  objective value was 0, as if *sol:poolgap* were 0.
+- Fix: *alg:feasrelax=4..6* with an unbounded second phase reported
+  "solved" instead of "unbounded".
+- COPT takes an LP starting point only with both primal and dual
+  values; a warning now says when primal values alone are not used.
+
 
 ## 20261029
 - Correct *.iis* values for indicator constraints in the original model.

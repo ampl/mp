@@ -3,82 +3,30 @@ Summary of recent updates to Xpress for AMPL
 
 
 ## unreleased
-- With `mip:basis`, the fixed problem is solved on a copy, for MIPs and
-  MINLPs alike: after the report, the original problem keeps its integer
-  variables and bounds, so a subsequent AMPLS solve or model change works
-  on the user's problem. Before, a linear MIP was left with its integer
-  variables fixed, and a repeated solve returned the old point.
-  The results of the fixed problem are kept and the copy is freed after
-  the first report of a solve, also when that report fails: a repeated
-  report (AMPLS) gives the same values, but cannot write the solution
-  and basis files of the fixed problem (*tech:writesolution*) and says
-  so. A Ctrl-C stops the fixed solve too; after a Ctrl-C during
-  the MIP solve, while the copy is made or during the fixed solve, the
-  MIP's results are reported with the message "Fixed MIP for mip:basis
-  skipped: the solve was interrupted."
-- Fix: a Ctrl-C while the model was read and converted, before the
-  solve started, was lost: the solve ran to the end. Now no solve is
-  started, and the result is "interrupted before the solve" (solve
-  result 471).
-- Fix: with `mip:basis` and several objectives (*obj:multi=1*), the
-  reported point came from the fixed problem of a single objective and
-  could lose the values of the others (with the objective values of the
-  MIP's point); the fixed problem is no longer solved then, with a
-  message, and no duals or basis statuses are reported (as without
-  *mip:basis*). On a MIP without an incumbent, the message now says
-  that the fixed solve was skipped, instead of reporting it as failed.
-- Several objectives with *obj:multi=1* (native multi-objective optimization)
-  where one is quadratic: the driver now stops with a message to use
-  *obj:multi=2* (MP emulation) or to move quadratic and nonlinear objective
-  terms into constraints with *cvt:quadobj=0* and *cvt:nlobj=0*, instead
-  of the Optimizer's error ?1138.
-- Xpress 10 supported.
-- The solve message of a MINLP no longer says "no duals" or "with
-  duals": its duals come only from the fixed model (*mip:basis*), whose
-  line reports them.
-- Fix: with the legacy solution pool (*sol:poolapi=0*, also all
-  Xpress 9 versions), a best objective value of 0 reported only the
-  solutions with that value, as if *sol:poolgap* were 0.
-- Fix: *iis:find* on a model for which Xpress identifies no IIS (e.g.,
-  a variable with contradictory bounds) failed with "?721 No IIS has been
-  identified yet"; now all *.iis* values are *non* and warning IIS_NONE
-  is given.
-- Xpress 10.0 (Optimizer 48.01.01) and 9.9.1 (47.01.02) supported, as
-  well as 9.8.
-- Xpress 10: solution pool (*sol:stub*, *sol:count*) with the built-in
-  pool of the Optimizer (*sol:poolapi=1*, default): *sol:poollimit*,
-  *sol:poolgap*, *sol:poolgapabs* and *sol:poolmode* set POOLLIMIT,
-  POOLRELGAP, POOLABSGAP and POOLENUMSTRATEGY (synonyms *poolrelgap*,
-  *poolabsgap*, *poolenumstrategy*). *sol:poolmode=1* extends the
-  search through fractional branching, 2 (default) enumerates fully.
-  New *sol:poolduplicatecheck*, *sol:poolkeepsols*. *sol:poolapi=0*
-  uses the previous MIP solution pool and enumerator (deprecated in
-  Xpress 10).
-- Options for controls deprecated or removed in newer Xpress versions
-  (e.g., *covercuts*, *gomcuts*, *scaling*, *cutselect*; removed:
-  *cachesize*, *l1cache*, *sleeponthreadwait*, *heurdepth*,
-  *heurmaxsol*, *heurnodes*) are kept; removed ones are ignored.
-- New options for Xpress 10 controls, e.g. the cut separation
-  strategies (*cut:cutsep...*), scaling (*pre:scalingmethod*, ...),
-  presolve reductions and heuristics.
-- Fix: logical (AND/OR) constraints with an argument fixed to 0 or 1
-  failed without Xpress presolve ("?942 ... non-binary variable");
-  such arguments are now passed as binary variables. Option
-  *alg:logfixedbin=0* restores the previous (continuous) type.
-- Fix: duals, basis statuses (*sstatus*, in and out) and IIS membership
-  of the algebraic constraints were assigned to the wrong constraints
-  on models with indicator constraints, and also with function or
-  nonlinear constraints; a primal-dual warm start (initial primal and
-  dual values without statuses) could crash the driver on models with
-  indicator constraints. IIS membership of piecewise-linear constraints
-  is now reported.
-- Fix: after a nonlinear (local or global) solve, basis statuses were
-  reported as *low* for every variable and constraint; no basis is
-  reported now. *mip:basis* on a nonlinear MIP failed (the fixed model
-  was solved as an LP); the fixed model is now solved as a nonlinear
-  problem, by default with a local solver, which gives duals but no
-  basis. New options *mip:basis:nlpsolver* (local, global, or as in the
-  main solve) and *mip:basis:localsolver* select how.
+- Xpress 10.0 (Optimizer 48.01.01), 9.9.1 and 9.8 supported. With
+  Xpress 10, the solution pool uses the Optimizer's built-in pool
+  (*sol:poolapi=1*, default): *sol:poollimit*, *sol:poolgap*,
+  *sol:poolgapabs*, *sol:poolmode* (2, default: full enumeration), new
+  *sol:poolduplicatecheck*, *sol:poolkeepsols*; *sol:poolapi=0* uses
+  the previous pool. New options for Xpress 10 controls (cut
+  separation, scaling, presolve, heuristics); options of removed
+  controls are accepted and ignored.
+- Fix: duals, basis statuses and IIS membership of algebraic
+  constraints went to the wrong constraints in models with indicator,
+  function or nonlinear constraints; a primal-dual start could crash.
+  After a nonlinear solve, no basis is reported (was all *low*).
+- *mip:basis* solves the fixed problem on a copy, which keeps the
+  original problem for later solves; a nonlinear MIP's fixed model
+  is solved as nonlinear, by default locally (duals, no basis; new
+  *mip:basis:nlpsolver*, *mip:basis:localsolver*). With several
+  objectives, or after Ctrl-C, the fixed solve is skipped with a message.
+- Fix: logical (AND/OR) arguments fixed to 0 or 1 failed without Xpress
+  presolve ("?942"); they are now binary (*alg:logfixedbin=0*: old).
+- Fixes: Ctrl-C during model conversion was lost (now result 471);
+  *iis:find* without an IIS failed with "?721" (now all *non*, warning
+  IIS_NONE); the legacy pool kept only solutions equal to a best
+  objective of 0. Native multiple objectives with a quadratic one stop
+  with a message suggesting *obj:multi=2* (was error ?1138).
 
 
 ## 20261029
