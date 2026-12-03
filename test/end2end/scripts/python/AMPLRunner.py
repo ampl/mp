@@ -378,7 +378,8 @@ class AMPLRunner(object):
         if model.hasOptions():
             optmap = {}                                 # Case option -> solver's AMPL option
             for name, val in model.getOptions().items():
-                optmap[self._solver.mapCaseOptionName(name)] = val
+                optmap[self._solver.mapCaseOptionName(name)] = \
+                    self._solver.mapCaseOptionValue(name, val)
             for name, val in optmap.items():
                 if name.endswith("_options"):               # A solver option
                     if name.endswith("SOLVER_options"):         # Any-solver option

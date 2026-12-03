@@ -87,6 +87,9 @@ def addStdSolvers(solvers: SolverCollection, binPath=""):
     solvers.addSolver(Solver.MP2NLSolver(path.join(binPath,"mp2nl")))
     ### ALGLIB's alglib4nl as the subsolver of MP2NL
     solvers.addSolver(Solver.ALGLIBMP2NLSolver(path.join(binPath,"mp2nl")).named("alglib4nlmp2nl"))
+    ### Knitro's and Ipopt's ASL executables as the subsolver of MP2NL
+    solvers.addSolver(Solver.KnitroExtMP2NLSolver(path.join(binPath,"mp2nl")).named("knitroextmp2nl"))
+    solvers.addSolver(Solver.IpoptMP2NLSolver(path.join(binPath,"mp2nl")).named("ipoptmp2nl"))
     solvers.addSolver(Solver.XPRESSDirectSolver(path.join(binPath,"xpress")))
     solvers.addSolver(Solver.MosekSolver(path.join(binPath,"mosek")))
     solvers.addSolver(Solver.CbcMPSolver(path.join(binPath, "cbc")), aliases=["cbcmp"])

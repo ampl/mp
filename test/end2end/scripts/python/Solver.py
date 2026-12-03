@@ -201,6 +201,10 @@ class Solver(object):
         """AMPL option receiving a case's option 'name'"""
         return name
 
+    def mapCaseOptionValue(self, name: str, value: str) -> str:
+        """Value of a case's option 'name' as set for this solver"""
+        return value
+
     def getFixedAMPLOptions(self) -> list:
         """Further (name, value) AMPL options set for every case"""
         return []
@@ -1593,6 +1597,129 @@ class ALGLIBMP2NLSolver(MP2NLSolver):
                 ModelTags.unbdd,
                 ModelTags.sos,
                 ModelTags.relax, ModelTags.warmstart, ModelTags.mipstart,
+
+                ModelTags.multiobj,   ## emulated by MP2NL
+                ModelTags.obj_priority,
+                         }
+                MPDirectSolver.__init__(self, exeName, timeout, nthreads,
+                                        otherOptions, stags)
+
+class ASLSubsolverMP2NLSolver(MP2NLSolver):
+            """An external ASL solver executable run as the subsolver of
+            MP2NL (solver=<path>): MP reformulates the model with MP2NL's
+            configuration for that solver, and the subsolver solves the
+            NL file. MP2NL forwards the time limit in the subsolver's own
+            keyword. The executable is taken from the environment variable
+            _exeEnvVar() if set, else _exeDefault() on PATH. Subclasses
+            set the tags to what the subsolver can solve after MP2NL's
+            reformulation."""
+            def _exeEnvVar(self):
+                raise NotImplementedError
+
+            def _exeDefault(self):
+                raise NotImplementedError
+
+            def _threadsOption(self):
+                """Thread count option of the subsolver, None if none"""
+                return None
+
+            def _setNThreads(self, threads):
+                return "solver={}".format(
+                    os.environ.get(self._exeEnvVar(), self._exeDefault()))
+
+            def getFixedAMPLOptions(self) -> list:
+                """The thread count goes to the subsolver's options
+                variable, if it has a thread option"""
+                if self._nthreads and self._threadsOption():
+                    return [(self._subsolverOptionsName(),
+                             "{}={}".format(self._threadsOption(),
+                                            self._nthreads))]
+                return []
+
+            _SUBSOLVER_OPTS = re.compile(
+                r"""\bsolver_options=('[^']*'|"[^"]*"|\S*)""")
+
+            def mapCaseOptionValue(self, name: str, value: str) -> str:
+                """A case's 'mp2nl_options' can pass MP options to an MP
+                driver behind MP2NL (solver_options='...'). The ASL
+                subsolver would reject them; MP2NL applies them itself
+                (they are also in the case's mp_options), so drop them."""
+                if name == "mp2nl_options":
+                    return self._SUBSOLVER_OPTS.sub("", value).strip()
+                return value
+
+class KnitroExtMP2NLSolver(ASLSubsolverMP2NLSolver):
+            """Knitro's ASL executable 'knitro' (MP_TEST_KNITRO) as the
+            subsolver of MP2NL. Knitro solves MINLP, so MP2NL's
+            linearizations (logical constraints, min/max/abs, PL) apply."""
+            def _exeEnvVar(self):
+                return "MP_TEST_KNITRO"
+
+            def _exeDefault(self):
+                return "knitro"
+
+            def _subsolverOptionsName(self):
+                return "knitro_options"
+
+            def _threadsOption(self):
+                return "threads"
+
+            def __init__(self, exeName, timeout=None, nthreads=None, otherOptions=None):
+                stags = {ModelTags.continuous, ModelTags.integer, ModelTags.binary,
+                ModelTags.plinear,
+                ModelTags.quadratic,
+                ModelTags.quadratic_obj,
+                ModelTags.quadraticnonconvex,
+                ModelTags.formulas,
+
+                ModelTags.socp,      ## MP transforms cones to quadratics
+                ModelTags.socp_hard_to_recognize,
+                ModelTags.expcones,
+                ModelTags.polynomial_4,
+
+                ModelTags.nonlinear, ModelTags.log,
+                ModelTags.trigonometric, ModelTags.htrigonometric,
+
+                ModelTags.unbdd,
+                ModelTags.sos,
+                ModelTags.relax, ModelTags.warmstart, ModelTags.mipstart,
+
+                ModelTags.multiobj,   ## emulated by MP2NL
+                ModelTags.obj_priority,
+                         }
+                MPDirectSolver.__init__(self, exeName, timeout, nthreads,
+                                        otherOptions, stags)
+
+class IpoptMP2NLSolver(ASLSubsolverMP2NLSolver):
+            """Ipopt's ASL executable 'ipopt' (MP_TEST_IPOPT) as the
+            subsolver of MP2NL. Ipopt solves continuous models only:
+            no integer variables, and nothing MP2NL linearizes with
+            binary variables (logical constraints, min/max/abs,
+            piecewise-linear terms, SOS, complementarity). It has no
+            thread option."""
+            def _exeEnvVar(self):
+                return "MP_TEST_IPOPT"
+
+            def _exeDefault(self):
+                return "ipopt"
+
+            def _subsolverOptionsName(self):
+                return "ipopt_options"
+
+            def __init__(self, exeName, timeout=None, nthreads=None, otherOptions=None):
+                stags = {ModelTags.continuous,
+                ModelTags.quadratic,
+                ModelTags.quadratic_obj,
+                ModelTags.quadraticnonconvex,
+                ModelTags.formulas,
+
+                ModelTags.socp,      ## MP transforms cones to quadratics
+                ModelTags.socp_hard_to_recognize,
+
+                ModelTags.nonlinear, ModelTags.log,
+                ModelTags.trigonometric, ModelTags.htrigonometric,
+
+                ModelTags.warmstart,
 
                 ModelTags.multiobj,   ## emulated by MP2NL
                 ModelTags.obj_priority,
