@@ -795,6 +795,11 @@ public:
     MarkAsUsed(cons_.at(i), i);
   }
 
+  /// Visit the argument variables of item \a i
+  void VisitItemArguments(
+      int i, std::function<void(int)> argv) const override
+  { VisitArguments(cons_[i].GetCon(), argv); }
+
   /// Is constraint \a i reformulated?
   bool IsBridged(int i) const override {
     return cons_.at(i).IsBridged();

@@ -425,8 +425,10 @@ using mp::ExpressionAcceptanceLevel;
 using mp::ExprWrapper;
 
 /// A toy expression backend: accepts linear rows, NL constraints and
-/// objectives, explicifiers (NLAssign*) and exp/affine/quadratic
-/// expressions; records the submitted variables and the explicified ones.
+/// objectives, explicifiers (NLAssign*) and exp/log/affine/quadratic
+/// expressions, as well as max() and x^c (switched off by acc:max=0,
+/// acc:powconstexp=0); records the submitted variables and the
+/// explicified ones.
 class ExprBackend :
     public mp::BasicExprModelAPI<ExprBackend, int>,
     public mp::EnvKeeper
@@ -477,6 +479,12 @@ public:
   Expr AddExpression(const mp::NLQuadExpression& ) { return -3; }
   ACCEPT_EXPRESSION(mp::ExpExpression, Recommended)
   Expr AddExpression(const mp::ExpExpression& ) { return -4; }
+  ACCEPT_EXPRESSION(mp::LogExpression, Recommended)
+  Expr AddExpression(const mp::LogExpression& ) { return -5; }
+  ACCEPT_EXPRESSION(mp::MaxExpression, Recommended)
+  Expr AddExpression(const mp::MaxExpression& ) { return -6; }
+  ACCEPT_EXPRESSION(mp::PowConstExpExpression, Recommended)
+  Expr AddExpression(const mp::PowConstExpExpression& ) { return -7; }
 private:
   mp::VarArrayDef vars_;
   std::vector<int> explicified_;
@@ -530,6 +538,17 @@ public:
     return this->GetFlatCvt().GetConstraintKeeper((Con*)nullptr)
         .GetNumberOfUsed();
   }
+
+  /// Item \a i of type \a Con
+  template <class Con>
+  const Con& GetItem(int i) {
+    return this->GetFlatCvt().GetConstraintKeeper((Con*)nullptr)
+        .GetConstraint(i);
+  }
+
+  /// Is variable \a v a variable for the solver, not an expression?
+  bool IsProperVar(int v)
+  { return this->GetFlatCvt().GetModel().IsProperVar(v); }
 
   /// Convert the model, adding flat constraint \a con
   /// after flattening, before reformulation.

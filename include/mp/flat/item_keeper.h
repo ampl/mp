@@ -2,6 +2,7 @@
 #define ITEM_KEEPER_H
 
 #include <memory>
+#include <functional>
 #include <map>
 #include <cmath>
 
@@ -256,6 +257,10 @@ public:
 
   /// Is constraint \a i reformulated?
   virtual bool IsBridged(int i) const = 0;
+
+  /// Visit the argument variables of item \a i
+  virtual void VisitItemArguments(
+      int i, std::function<void(int)> argv) const = 0;
 
   /// Is bridging of constraint \a i
   /// to be considered yet?

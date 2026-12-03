@@ -165,7 +165,11 @@ Summary of recent updates to the AMPL MP Library
   point violating the model was returned as optimal, or an infeasible
   model as solved. Where the sign of a factor, of a power argument or
   the order of if-then-else branches is known only from such bounds,
-  these bounds are now submitted.
+  these bounds are now submitted. With solvers that accept nonlinear
+  expressions (SCIP, MP2NL), this now also holds where such a factor
+  is passed as an expression: before,
+  `max(x,1)^3 * max(y,1)^3 >= 12` or
+  `log(max(x,1)) * log(max(y,1)) >= 0.5` gave a wrong optimum.
 - Fix (since 20261029): a product or power of `abs`, `min` or `max`
   with an integer factor, such as `abs(x)*y >= 12`, `abs(x)^2 >= 5` or
   `(abs(u) - 3)^3 >= 2`, failed with "Part of expression redefinition

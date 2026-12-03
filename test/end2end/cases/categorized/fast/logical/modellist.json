@@ -2099,6 +2099,48 @@
     "values": { "solve_result": "infeasible" }
   },
   {
+    "name" : "ctx_sign_subm_bounds_03",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "Cubes of max() results as factors of a product: the factors' best-known lower bound 1 is submitted, also when the cubes would be expressions (before: -6 on SCIP and through MP2NL). Optimum -0.7105715; tolerance for the PL approximation of the cubes (HiGHS: -0.7185)",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o + 0.7105715) <= 0.01 then 1 else 0": 1 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_04",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_03 with log(max(.,1)) factors (before: -6 on SCIP and through MP2NL). Tolerance for the PL approximation of log",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o - 4.05623) <= 0.06 then 1 else 0": 1 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_05",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_03 with max() of three arguments (before: -9 on SCIP and through MP2NL). Tolerance for the PL approximation of the cubes",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o + 3.7105715) <= 0.02 then 1 else 0": 1 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_06",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_03 with min() of two max() results (before: -9 on SCIP and through MP2NL)",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o + 3.7105715) <= 0.02 then 1 else 0": 1 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_07",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "As ctx_sign_subm_bounds_03 with a sum of max() results (before: -9 on SCIP and through MP2NL)",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o + 4.44638) <= 0.02 then 1 else 0": 1 }
+  },
+  {
+    "name" : "ctx_sign_subm_bounds_08",
+    "tags" : ["logical", "nonlinear", "quadraticnonconvex"],
+    "comment": "A cube under log() and in a factor's max(): the requirement of the factor's sign reaches the cube, which then stays a variable with its bounds. Tolerance for the PL approximation",
+    "options": { "presolve": 0 },
+    "values": { "if abs(o + 1.682019) <= 0.02 then 1 else 0": 1 }
+  },
+  {
     "name" : "cmp_tol_int_strict_01",
     "tags" : ["logical", "integer"],
     "comment": "x < 3.0000001 for integer x is x <= 3, exactly (default, as in release 20261029)",

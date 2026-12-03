@@ -1926,6 +1926,160 @@ TEST(SubmBoundsCtxTest, SquareOfMin__submitsArgumentBounds) {
       << DumpVarBounds(t);
 }
 
+/// Defined variable a = max(x,1) + max(y,1) (x, y, z in [-3, 3]):
+/// a * max(z,1) >= 4,  a + z <= 10,  a + y <= 10.
+/// The product needs a >= 0, so a's best-known bounds [2, 6] are
+/// required; they follow from max(.,1) >= 1, which holds by
+/// best-known bounds only. a is then inlined into all its uses
+/// (cvt:pre:unnest), so the requirement goes to the max() results
+/// (InlineVar() -> PushBestBoundsReqDown()): they are submitted with
+/// [1, 3], as is max(z,1). Fails without the push at inlining:
+/// only max(z,1) keeps [1, 3].
+TEST(SubmBoundsCtxTest, InlinedRequiredDefVar__argBoundsSubmitted) {
+  mp::Env e;
+  Disj2IndTester t(e, kAccLinear);
+  int x = t.Var(-3, 3), y = t.Var(-3, 3), z = t.Var(-3, 3);
+  auto& m = t.GetModel();
+  m.AddCommonExpr(m.MakeBinary(mp::expr::ADD,
+                               MinMax(t, mp::expr::MAX, x, 1.0),
+                               MinMax(t, mp::expr::MAX, y, 1.0)))
+      .set_position(0);
+  auto a = [&m]() { return m.MakeCommonExpr(0); };
+  t.Minimize( m.MakeBinary(mp::expr::ADD, m.MakeVariable(x),
+                m.MakeBinary(mp::expr::ADD, m.MakeVariable(y),
+                             m.MakeVariable(z))) );
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL, a(),
+                                 MinMax(t, mp::expr::MAX, z, 1.0)), 4) );
+  t.Add( t.CmpE(LE, m.MakeBinary(mp::expr::ADD, a(),
+                                 m.MakeVariable(z)), 10) );
+  t.Add( t.CmpE(LE, m.MakeBinary(mp::expr::ADD, a(),
+                                 m.MakeVariable(y)), 10) );
+  t.ConvertModel();
+  EXPECT_EQ(3, NumVarsWithBounds(t, 1.0, 3.0)) << DumpVarBounds(t);
+  EXPECT_EQ(0, t.GetFlatCvt().GetNumRequiredBoundsLost());
+}
+
+/// Submitted variables with bounds [lb, ub] of an ExprTester model
+int ExprVarsWithBounds(ExprTester& t, double lb, double ub) {
+  int n = 0;
+  for (int v = t.Backend().NumVars(); v--; )
+    n += t.Backend().lb(v) == lb && t.Backend().ub(v) == ub;
+  return n;
+}
+
+/// Submitted bounds of an ExprTester model, for failure messages
+std::string ExprDumpBounds(ExprTester& t) {
+  std::string r;
+  for (int v = 0; v < t.Backend().NumVars(); ++v)
+    r += std::to_string(v) + ": [" + std::to_string(t.Backend().lb(v))
+        + ", " + std::to_string(t.Backend().ub(v)) + "]\n";
+  return r;
+}
+
+/// log(max(x,1)) * log(max(y,1)) >= 0.5 for x, y in [-3, 3] with an
+/// expression-accepting solver: the product needs the factors >= 0.
+/// The log results become expressions; their bounds follow from
+/// max(.,1) >= 1, which holds by best-known bounds only (max() is
+/// converted one-sidedly). So the max() results are submitted with
+/// [1, 3]. Before, they were free and the bound was lost (wrong
+/// optimum on SCIP, MP2NL). Fails if the requirement is not passed
+/// to the arguments of the eliminated factors.
+TEST(SubmBoundsCtxTest, ProductOfLogMax__exprSolver__argBoundsSubmitted) {
+  mp::Env e;
+  ExprTester t(e, "cvt:pre:boundsbest=0 acc:max=0");
+  int x = t.Var(-3, 3), y = t.Var(-3, 3);
+  auto& m = t.GetModel();
+  auto lx = m.MakeUnary(mp::expr::LOG, MinMax(t, mp::expr::MAX, x, 1.0));
+  auto ly = m.MakeUnary(mp::expr::LOG, MinMax(t, mp::expr::MAX, y, 1.0));
+  t.Minimize( m.MakeBinary(mp::expr::ADD, m.MakeVariable(x),
+                           m.MakeVariable(y)) );
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL, lx, ly), 0.5) );
+  t.ConvertModel();
+  EXPECT_EQ(2, ExprVarsWithBounds(t, 1.0, 3.0))   // before: 0 (free)
+      << ExprDumpBounds(t);
+}
+
+/// As ProductOfLogMax__exprSolver__argBoundsSubmitted with max() of
+/// three arguments, log(max(x,y,1)) * log(max(z,1)) >= 0.5: all
+/// arguments of an eliminated factor get their bounds submitted.
+TEST(SubmBoundsCtxTest, ProductOfLogMax3__exprSolver__argBoundsSubmitted) {
+  mp::Env e;
+  ExprTester t(e, "cvt:pre:boundsbest=0 acc:max=0");
+  int x = t.Var(-3, 3), y = t.Var(-3, 3), z = t.Var(-3, 3);
+  auto& m = t.GetModel();
+  auto b = m.BeginIterated(mp::expr::MAX, 3);
+  b.AddArg(m.MakeVariable(x));
+  b.AddArg(m.MakeVariable(y));
+  b.AddArg(m.MakeNumericConstant(1.0));
+  auto lxy = m.MakeUnary(mp::expr::LOG, m.EndIterated(b));
+  auto lz = m.MakeUnary(mp::expr::LOG, MinMax(t, mp::expr::MAX, z, 1.0));
+  t.Minimize( m.MakeBinary(mp::expr::ADD, m.MakeVariable(x),
+                m.MakeBinary(mp::expr::ADD, m.MakeVariable(y),
+                             m.MakeVariable(z))) );
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL, lxy, lz), 0.5) );
+  t.ConvertModel();
+  EXPECT_EQ(2, ExprVarsWithBounds(t, 1.0, 3.0))   // before: 0 (free)
+      << ExprDumpBounds(t);
+}
+
+/// x^3 for variable \a x
+mp::NumericExpr Cube(ExprTester& t, int x) {
+  auto& m = t.GetModel();
+  return m.MakeBinary(mp::expr::POW, m.MakeVariable(x),
+                      m.MakeNumericConstant(3.0));
+}
+
+/// max(e, 1)^3
+mp::NumericExpr CubeOfMax1(ExprTester& t, mp::NumericExpr e) {
+  auto& m = t.GetModel();
+  auto b = m.BeginIterated(mp::expr::MAX, 2);
+  b.AddArg(e);
+  b.AddArg(m.MakeNumericConstant(1.0));
+  return m.MakeBinary(mp::expr::POW, m.EndIterated(b),
+                      m.MakeNumericConstant(3.0));
+}
+
+/// Result variable of the item x^3 (\a x a variable)
+int CubeResultVar(ExprTester& t, int x) {
+  for (int i = t.NumUsed<mp::PowConstExpConstraint>(); i--; ) {
+    const auto& pw = t.GetItem<mp::PowConstExpConstraint>(i);
+    if (x == pw.GetArguments()[0] && 3.0 == pw.GetParameters()[0])
+      return pw.GetResultVar();
+  }
+  return -1;
+}
+
+/// log(x^3) >= -5;  max(x^3,1)^3 * max(y,1)^3 >= 12  (x, y in [-3, 3])
+/// with max() and x^3 accepted as expressions and shared ones
+/// allowed as expressions (cvt:expr:nlassign: as MP2NL for SCIP).
+/// The product needs its factors >= 0, so the cubes of max() are
+/// required; they and the max() results become expressions, and the
+/// requirement reaches x^3. That one was marked as an expression
+/// before it was required, but its best-known bounds [0, 27] (from
+/// the log argument) are stronger than its expression's [-27, 27]:
+/// it becomes a variable again (RequireBoundsOfEliminatedArg() ->
+/// MarkAsResultVar()) with [0, 27] submitted. Fails if x^3 is left
+/// an expression and the requirement is pushed on to x instead.
+TEST(SubmBoundsCtxTest, CubeUnderLogAndMax__exprSolver__becomesVarAgain) {
+  mp::Env e;
+  ExprTester t(e, "cvt:pre:boundsbest=0 cvt:expr:nlassign=1000");
+  int x = t.Var(-3, 3), y = t.Var(-3, 3);
+  auto& m = t.GetModel();
+  t.Minimize( m.MakeBinary(mp::expr::ADD, m.MakeVariable(x),
+                           m.MakeVariable(y)) );
+  t.Add( t.CmpE(GE, m.MakeUnary(mp::expr::LOG, Cube(t, x)), -5) );
+  auto py = CubeOfMax1(t, m.MakeVariable(y));
+  t.Add( t.CmpE(GE, m.MakeBinary(mp::expr::MUL,
+                                 CubeOfMax1(t, Cube(t, x)), py), 12) );
+  t.ConvertModel();
+  int x3 = CubeResultVar(t, x);
+  ASSERT_LE(0, x3);
+  EXPECT_TRUE(t.IsProperVar(x3));
+  EXPECT_EQ(0.0, t.Backend().lb(x3)) << ExprDumpBounds(t);
+  EXPECT_EQ(27.0, t.Backend().ub(x3)) << ExprDumpBounds(t);
+  EXPECT_EQ(0, t.GetFlatCvt().GetNumRequiredBoundsLost());
+}
+
 /// NL output (quadratics passed as NL expressions, as MP2NL does)
 /// with pow() not accepted (acc:powconstexp=0, as MP2NL's configs
 /// for gurobiasl, cplexasl, xpressasl): x^2 + y <= 4 is quadratized,

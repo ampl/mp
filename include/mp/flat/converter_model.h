@@ -436,6 +436,11 @@ public:
     default: return false;
     }
   }
+  /// Has a conversion required the best-known bounds of \a v
+  /// (require_best_bounds_var()), because it relies on them,
+  /// e.g., a factor's sign for a one-sided product context?
+  bool is_best_bounds_required(int v) const
+  { return (size_t)v < var_best_bnd_req_.size() && var_best_bnd_req_[v]; }
   /// Submit the best-known bounds of variable \a v whatever
   /// cvt:pre:boundsbest says: a conversion relies on them, such as
   /// one which is one-sided because of the sign of \a v.

@@ -1345,6 +1345,139 @@ public:
   template <class VarArray>
   double ub_array(const VarArray& va) const
   { return this->GetModel().ub_array(va); }
+  /// Require the best-known bounds of variable \a v: a conversion
+  /// relies on them, e.g., the sign of a factor deciding a one-sided
+  /// context (IfLbForCtx()). They are submitted while \a v stays a
+  /// variable. If \a v has already been eliminated (inlined before
+  /// the requirement arose), the requirement goes to the arguments
+  /// of its init expression (PushBestBoundsReqDown()).
+  /// @note Defensive: no model is known where a requirement arises
+  ///   after elimination. Requirements come from items holding \a v
+  ///   as a direct argument, which inlining does not touch, and
+  ///   marking happens after all flat conversions.
+  void RequireBestBoundsVar(int v) {
+    GetModel().require_best_bounds_var(v);
+    if (IfVarEliminated(v)) {
+      CheckRequiredBoundKept(v);
+      PushBestBoundsReqDown(v);
+    }
+  }
+
+  /// Variable \a v, whose best-known bounds are required
+  /// (require_best_bounds_var()), is eliminated: replaced by its
+  /// init expression, as an expression or inlined. That is allowed
+  /// (IfSubmittedVarBoundsStrongerThanInitExpr(), which otherwise
+  /// keeps \a v a variable with its bounds submitted) only if the
+  /// bounds of the init expression, computed from the best-known
+  /// bounds of its arguments, imply those of \a v. Those argument
+  /// bounds hold in the solver only if submitted: e.g., max(x, 1)
+  /// converted one-sidedly by its context is a variable >= 1 only by
+  /// its best-known bound. So require the best-known bounds of all
+  /// arguments, for any number of arguments; recursively through
+  /// arguments already eliminated. An argument eliminated later
+  /// passes its requirement on itself when marked.
+  /// @note Both bounds of every argument are required, although the
+  ///   conversion may rely on one side of \a v only: conservative.
+  ///   Best-known bounds can include bounds propagated from rows, so
+  ///   these become hard variable bounds; with alg:feasrelax, which
+  ///   relaxes the rows but not the variable bounds, a model can then
+  ///   be reported infeasible (known limitation).
+  void PushBestBoundsReqDown(int v) {
+    if (!GetModel().is_best_bounds_required(v)
+        || !HasActiveOrInactiveInitExpression(v)
+        || ((size_t)v < var_bnd_req_pushed_.size()
+            && var_bnd_req_pushed_[v]))
+      return;
+    if (var_bnd_req_pushed_.size() <= (size_t)v)
+      var_bnd_req_pushed_.resize(v+1);
+    var_bnd_req_pushed_[v] = true;
+    const auto& cloc = GetInitExpression(v);
+    cloc.GetCK()->VisitItemArguments(cloc.GetIndex(), [this](int a) {
+      if (a < 0)
+        return;
+      GetModel().require_best_bounds_var(a);
+      if (IfVarEliminated(a))
+        RequireBoundsOfEliminatedArg(a);
+    });
+  }
+
+  /// Record that variable \a v has been inlined into other items
+  /// (for PushBestBoundsReqDown())
+  void MarkVarInlined(int v) {
+    if (var_inlined_.size() <= (size_t)v)
+      var_inlined_.resize(v+1);
+    var_inlined_[v] = true;
+  }
+
+protected:
+  /// Has \a v been eliminated: marked as an expression, or inlined?
+  bool IfVarEliminated(int v) const
+  { return IfVarInlined(v) || IfVarMarkedAsExpression(v); }
+
+  /// Has \a v been inlined into other items?
+  bool IfVarInlined(int v) const
+  { return (size_t)v < var_inlined_.size() && var_inlined_[v]; }
+
+  /// Is \a v marked to become an expression?
+  bool IfVarMarkedAsExpression(int v) const
+  { return GetModel().VarHasMarking(v) && !MPCD( IsProperVar(v) ); }
+
+  /// Argument \a a, eliminated, has its bounds required now.
+  /// If marked as an expression and its init expression does not
+  /// imply them (e.g., bounds from elsewhere), it becomes a variable
+  /// again, so that they are submitted. This is tested before the
+  /// inlined flag: a variable both inlined somewhere and marked as an
+  /// expression is un-marked as well, so the outcome does not depend
+  /// on whether inlining or marking came first. Otherwise (inlined
+  /// only: cannot be undone; or the expression implies the bounds)
+  /// the requirement goes further down.
+  void RequireBoundsOfEliminatedArg(int a) {
+    if (IfVarMarkedAsExpression(a) && !MPCD( CanBeEliminated(a) ))
+      MPD( MarkAsResultVar(a) );
+    else {
+      CheckRequiredBoundKept(a);
+      PushBestBoundsReqDown(a);
+    }
+  }
+
+  /// Variable \a v, eliminated, has its bounds required now. If it
+  /// does not reach the solver as a variable (marked as an expression,
+  /// or inlined into all its uses) and its init expression does not
+  /// imply them (!CanBeEliminated()), they may not hold in the
+  /// solver: pushing the requirement to the arguments does not
+  /// restore them. A variable inlined into some uses only stays a
+  /// variable elsewhere, with its required bounds submitted.
+  /// No model is known to reach this; the check is a diagnostic,
+  /// costing one CanBeEliminated() per late event (none on normal
+  /// models). Warns in Release and asserts in Debug builds.
+  void CheckRequiredBoundKept(int v) {
+    if (!(IfVarMarkedAsExpression(v) || 0 == VarUsage(v))
+        || MPCD( CanBeEliminated(v) ))
+      return;
+    ++n_req_bnd_lost_;
+    AddWarning("RequiredBoundLost",
+               "A variable bound that a conversion relies on (e.g., "
+               "the sign of a factor) may not hold in the solver: the "
+               "variable was eliminated before the bound was required. "
+               "Results may be wrong. Try cvt:dvelim=0, and please "
+               "report the model.");
+    assert(false && "Required bound of an eliminated variable lost");
+  }
+
+public:
+  /// Number of required bounds possibly lost (CheckRequiredBoundKept())
+  int GetNumRequiredBoundsLost() const { return n_req_bnd_lost_; }
+
+private:
+  /// Count of CheckRequiredBoundKept() failures
+  int n_req_bnd_lost_ = 0;
+  /// Variables whose bound requirement was pushed down
+  std::vector<bool> var_bnd_req_pushed_;
+  /// Variables inlined into other items
+  std::vector<bool> var_inlined_;
+
+public:
+
   /// Does the variable have stronger solver-submitted bounds
   /// than its init expression?
   /// We might extend this to automatically recompute bounds from bottom up.
@@ -1367,7 +1500,12 @@ public:
         if (lb_hard(res_var) > preinfo.lb()     // If some hard bound better:
             || ub_hard(res_var) < preinfo.ub())
           return true;
-        return (lb(res_var) > preinfo.lb() // If some best-known bound better:
+        // If some best-known bound better: keep a variable whose
+        // best-known bounds are submitted, e.g., required by a
+        // conversion (require_best_bounds_var()). If eliminated
+        // instead, its bounds follow from those of the arguments,
+        // which are then required (PushBestBoundsReqDown()).
+        return (lb(res_var) > preinfo.lb()
                 || ub(res_var) < preinfo.ub()) ?
                    (GetModel().if_submit_best_bounds_var(res_var)
                     || is_fixed(res_var)) :

@@ -75,6 +75,7 @@ public:
                                MPD(NLAssignLevel());
         if (MPCD( VarUsage(con.GetResultVar()) ) <= refcountmax ) {
           MPD( MarkAsExpression(con.GetResultVar()) ); // can be changed later?
+          MPD( PushBestBoundsReqDown(con.GetResultVar()) );  // if required
         } // ModelAPI handles them as expressions
       } else if ( MPCD(CanBeEliminated(con.GetResultVar())) )
         SubmitExprBounds(con);  // kept by cvt:pre:agglinfill/aggquadfill

@@ -165,7 +165,7 @@ protected:
   /// (as for contexts decided by bounds, IfLbForCtx()).
   void RequireArgBounds(double lo, double hi) {
     if (GetMC().lb_hard(x) < lo || GetMC().ub_hard(x) > hi)
-      GetMC().GetModel().require_best_bounds_var(x);
+      GetMC().RequireBestBoundsVar(x);
   }
   /// See if we need to remove/shorten side segments
   void ConsiderShorteningPL() {

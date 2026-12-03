@@ -121,6 +121,19 @@ public:
     return (u-1) * ((long long)k - 1) - 2 <= limit;
   }
 
+  /// Variable \a v is being inlined: record it, and pass a
+  /// requirement of its best-known bounds to its arguments
+  /// (PushBestBoundsReqDown()). E.g., a defined variable
+  /// a = max(x,1) + max(y,1), a factor whose sign decides a product's
+  /// context, inlined into all its uses: the bound a >= 2 then holds
+  /// in the solver only through the bounds of the max() results.
+  /// (CanInline() allows this only if the expression implies the
+  /// bounds of \a v.)
+  void InlineVar(int v) {
+    MPD( MarkVarInlined(v) );
+    MPD( PushBestBoundsReqDown(v) );
+  }
+
   /// Check if the variable can be eliminated.
   /// Only the fast check:
   /// not marked as explicit, e.g., by dvelim=0.
@@ -393,11 +406,13 @@ protected:
                template GetActiveInitExpressionOfType<
                    LinearFunctionalConstraint>(vi) ))
           && CanInline(vi, *pLFC)) {
+        InlineVar(vi);
         inline_alg_subexpr(pLFC->GetAffineExpr(), ci, vi);
       } else if ((pQFC = MPCD(
                       template GetActiveInitExpressionOfType<
                           QuadraticFunctionalConstraint>(vi) ))
                  && CanInline(vi, *pQFC)) {
+        InlineVar(vi);
         inline_alg_subexpr(pQFC->GetArguments(), ci, vi);
       } else
         ae_untouched.add_term(ci, vi);

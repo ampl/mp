@@ -517,7 +517,7 @@ public:
     if (MPCD( lb(v) ) < c)
       return false;
     if (MPCD( lb_hard(v) ) < c)
-      MPD( GetModel() ).require_best_bounds_var(v);
+      MPD( RequireBestBoundsVar(v) );
     return true;
   }
   /// Whether v <= c, for deciding a context, see IfLbForCtx()
@@ -525,7 +525,7 @@ public:
     if (MPCD( ub(v) ) > c)
       return false;
     if (MPCD( ub_hard(v) ) > c)
-      MPD( GetModel() ).require_best_bounds_var(v);
+      MPD( RequireBestBoundsVar(v) );
     return true;
   }
   /// Whether v >= w, for deciding a context, see IfLbForCtx()
@@ -533,8 +533,8 @@ public:
     if (MPCD( lb(v) ) < MPCD( ub(w) ))
       return false;
     if (MPCD( lb_hard(v) ) < MPCD( ub_hard(w) )) {
-      MPD( GetModel() ).require_best_bounds_var(v);
-      MPD( GetModel() ).require_best_bounds_var(w);
+      MPD( RequireBestBoundsVar(v) );
+      MPD( RequireBestBoundsVar(w) );
     }
     return true;
   }
