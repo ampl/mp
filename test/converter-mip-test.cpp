@@ -1339,18 +1339,23 @@ TEST(CmpTolTest, IntEqualityWithinInteps__snapped) {
   }
 }
 
-/// y != 4 or b, y != 1 or b on a domain of 10001 values (T1F-04):
-/// no unary encoding above cvt:uenc:maxdom (10000)
+/// y != 4 or b, y != 1 or b (T1F-04): no unary encoding above
+/// cvt:uenc:maxdom (default 1e6). Above the default with the
+/// default; a domain of 10001 values with maxdom 10000 and 10001,
+/// so that the encoded case stays small.
 TEST(CmpTolTest, UEncMaxDom__noEncodingForLargeDomain) {
-  for (auto opt: {"", "cvt:uenc:maxdom=10001"}) {
+  struct Case { const char* opt; double ub; int n_uenc; };
+  for (auto c: {Case{"", 1e6, 0},
+                Case{"cvt:uenc:maxdom=10000", 10000, 0},
+                Case{"cvt:uenc:maxdom=10001", 10000, 1}}) {
     mp::Env e;
-    Disj2IndTester t(e, kAccInd, opt);
-    int b = t.Var(0, 1, INTEGER), y = t.Var(0, 10000, INTEGER);
+    Disj2IndTester t(e, kAccInd, c.opt);
+    int b = t.Var(0, 1, INTEGER), y = t.Var(0, c.ub, INTEGER);
     t.Add( t.Bin(OR, t.Cmp(NE, y, 4), t.Cmp(GE, b, 1)) );
     t.Add( t.Bin(OR, t.Cmp(NE, y, 1), t.Cmp(GE, b, 1)) );
     t.ConvertModel();
-    EXPECT_EQ(*opt ? 1 : 0, t.NumUsed<mp::UnaryEncodingConstraint>())
-        << opt;
+    EXPECT_EQ(c.n_uenc, t.NumUsed<mp::UnaryEncodingConstraint>())
+        << c.opt;
   }
 }
 

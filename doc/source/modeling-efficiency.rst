@@ -179,7 +179,7 @@ help when a model grows too large:
   behavior of release 20261029 and before.
 - **Unary encoding.** A comparison ``x == const`` of an integer variable
   uses one binary variable per value of ``x`` when its domain has at most
-  *cvt:uenc:maxdom* values (default 10000; 0: never); larger domains get
+  *cvt:uenc:maxdom* values (default 1e6; 0: never); larger domains get
   reified inequalities for each compared value instead.
 - **Indicators with fixed binaries.** When the binary variable of an
   indicator constraint becomes fixed during the conversion, the indicator is

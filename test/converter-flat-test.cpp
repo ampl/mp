@@ -291,12 +291,15 @@ TEST_F(InterfaceTester_MaxConstraint, SharedConstantsNeverRounded) {
   EXPECT_EQ(2.9999995, m.ub(c));
 }
 
-/// cvt:uenc:maxdom: unary encoding only for domains up to 10000 values
+/// cvt:uenc:maxdom: unary encoding only for domains up to 1e6 values
 TEST_F(InterfaceTester_MaxConstraint, UEncMaxDomain) {
   const auto& cvt = GetInterface().GetFlatCvt();
-  EXPECT_TRUE(cvt.IfDomainFitsUEnc(0.0, 9999.0));
-  EXPECT_FALSE(cvt.IfDomainFitsUEnc(0.0, 10000.0));
-  EXPECT_FALSE(cvt.IfDomainFitsUEnc(-5e4, 5e4));
+  EXPECT_TRUE(cvt.IfDomainFitsUEnc(0.0, 999999.0));
+  EXPECT_FALSE(cvt.IfDomainFitsUEnc(0.0, 1e6));
+  // A one-hot sum 1633*b1 + ... + 1640*b8 has computed bounds
+  // [0, 13092]: within the default, so such domains stay encoded
+  EXPECT_TRUE(cvt.IfDomainFitsUEnc(0.0, 13092.0));
+  EXPECT_FALSE(cvt.IfDomainFitsUEnc(-5e5, 5e5));
 }
 
 /// sol:chk:mode bits 32..512: a functional result is compared with its

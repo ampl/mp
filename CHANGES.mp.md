@@ -25,7 +25,7 @@ Summary of recent updates to the AMPL MP Library
   (was 1e-5). A wrong truth value inside a logical expression is
   reported as a violation of 1. See [MP Modeling Guide: Tools & details
   — Automatic solution check](https://mp.ampl.com/modeling-tools.html#automatic-solution-check).
-- Reformulation: integer domains up to 10000 values are unary-encoded
+- Reformulation: integer domains up to 1e6 values are unary-encoded
   (was 1e7, which could exhaust memory; *cvt:uenc:maxdom*); linear
   subexpressions are inlined into other definitions, within a fill limit
   (*cvt:pre:unnest*, *cvt:pre:agglinfill*); indicators whose flag

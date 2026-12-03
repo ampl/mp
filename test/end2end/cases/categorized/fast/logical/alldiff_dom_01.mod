@@ -1,7 +1,7 @@
 # -------------------------------------------------------------
 # alldiff_dom_01.mod
 # alldiff over integer variables with 2100 values each: within
-# cvt:uenc:maxdom (10000), the unary encoding is used and the
+# cvt:uenc:maxdom (1e6), the unary encoding is used and the
 # model solves quickly.
 # Optimum sum i*x[i] with x a permutation of 1..8 in decreasing
 # order: 120.

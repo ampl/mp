@@ -1806,7 +1806,7 @@
   {
     "name" : "cmp_tol_uenc_01",
     "tags" : ["logical", "integer"],
-    "comment": "No unary encoding for a domain of 100001 values (cvt:uenc:maxdom)",
+    "comment": "No unary encoding for a domain of 1000001 values (cvt:uenc:maxdom)",
     "options": { "mp_options": "debug=1",
                  "mp2nl_options": "solver_options='debug=1'" },
     "objective" : 0,

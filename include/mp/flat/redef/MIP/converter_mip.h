@@ -565,7 +565,7 @@ private:
     int prodSq_ { 1 };
     double NoUEncPosCtxRatio_ { 0.0 };
     int NoUEncNegCtxMax_ { 1 };
-    double UEncMaxDom_ { 10000 };
+    double UEncMaxDom_ { 1e6 };
   };
   Options options_;
 
@@ -709,7 +709,7 @@ private:
                        "variable per value), used for comparisons "
                        "x==const. Larger domains use reified "
                        "inequalities (indicators or big-M) for each "
-                       "compared value. 0: never. Default 10000.",
+                       "compared value. 0: never. Default 1e6.",
                        options_.UEncMaxDom_, 0.0, 1e100);
     this->GetEnv().AddOption("cvt:uenc:ratio uenc:ratio",
                        "Min ratio (ub-lb+1)/Nvalues to skip unary encoding "
