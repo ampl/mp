@@ -430,6 +430,30 @@ a tolerance. In "idealistic" mode, all expression trees
 are recomputed.
 
 
+.. _solution-check-tolerances:
+
+Tolerances
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- *sol:chk:feastol* (default :math:`10^{-6}`, together with the relative
+  *sol:chk:feastolrel*) is the size of a violation that is reported:
+  of variable bounds, constraints and objective values.
+- *sol:chk:logtol* (default :math:`10^{-6}`) decides truth values inside
+  logical expressions: a non-strict comparison holds within it
+  (``x >= 1e-4`` holds at ``x = 1e-4 - 1e-7``), and so does integrality
+  inside ``floor``, ``ceil``, ``round`` and *numberof*. Strict comparisons
+  are evaluated exactly (see *cvt:mip:eps* in
+  :ref:`expressions_supported`). With 0, the check evaluates logical
+  expressions exactly, as AMPL does. A comparison whose truth value differs
+  from its result in the solution, for example the binary variable of
+  ``b = 1 <==> x >= 5``, is reported as a violation of 1.
+- *sol:chk:inttol* (default :math:`10^{-4}`) and *sol:chk:inttolrel*
+  check the integrality of variables, see :ref:`integrality-check`.
+
+Up to release 20261029, *sol:chk:feastol* also played the role of
+*sol:chk:logtol*.
+
+
 Motivation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -873,6 +897,12 @@ Where the options go
 - ``lim:time`` (and ``mip:gap``) are translated into the subsolver's own
   keyword when MP2NL knows it; with ``outlev=1`` the log shows the result,
   for example *MP2NL: subsolver options 'max_cpu_time=60'*.
+- MP2NL's own option ``solver_options`` (``nl:solver_options``) is a
+  convenience alternative to ``<subsolver>_options``: its options are passed
+  on the subsolver's command line. Each option is one argument and is not
+  interpreted by the shell; single or double quotes group words into one
+  option (for example, a file name with spaces), and an unclosed quote is
+  an error.
 
 
 Choosing the subsolver: the class after reformulation
@@ -980,6 +1010,14 @@ Subsolver configurations, files, statuses
   ``<path>.nl``. Inspect this file and the ``outlev=1`` model counts to check
   which complementarity, quadratic and integer constructs reach the subsolver.
   A request for native output does not validate the subsolver's support.
+- Contradictory variable bounds, also bounds deduced by MP, make MP2NL
+  report the model infeasible (*cvt:pre:infeasvarbnd*, default 1 in MP2NL,
+  as several subsolvers stop with an error on such bounds). Set
+  ``cvt:pre:infeasvarbnd=0`` to pass the bounds on, so that the subsolver
+  can relax the model or compute an IIS.
+- With ``debug=1``, the subsolver's debug statistics (problem suffixes such
+  as ``flat1_...``) are returned with the prefix ``sub_``, separate from
+  MP2NL's own.
 - The status is the subsolver's (codes in :ref:`solve-result-codes`). A local
   solver's "optimal" on a nonconvex model is a local optimum; some subsolvers
   report a time-limit stop as a failure. Read ``solve_message`` and the

@@ -58,6 +58,26 @@ not exceed the reciprocal of the integrality tolerance
 (:ref:`option <solver-options>` *inttol*). A default
 big-M value can be set with the option *cvt:bigM* (use with caution).
 
+MP warns (*BigMLarge*) when it linearizes an indicator constraint, also one
+from a logical expression, with a big-M above *cvt:bigM_max* (default
+:math:`10^6`; 0 switches the warning off). The solver's feasibility and
+integrality tolerances are multiplied by the big-M, so it can accept wrong
+points: with :math:`M = 10^7` and an integrality tolerance of
+:math:`10^{-5}`, ``b = 0.99999`` relaxes the row by 100. A very large big-M
+can also lose the constraint's right-hand side to rounding, which the warning
+then shows. The conversion itself is not changed. Remedies are tighter bounds
+of the variables involved, or native indicator constraints where the solver
+accepts them (*acc:ind...* options).
+
+Bounds are also derived for results of functions: ``exp(x)`` with
+``x <= 40`` gets the upper bound :math:`e^{40} \approx 2.4 \cdot 10^{17}`,
+``log(x)`` gets bounds from those of ``x``. This lets big-M linearizations
+use such results, but large argument bounds give huge big-M values. These
+derived bounds of ``exp``, ``a^x`` and ``log`` are widened by the relative
+margin *cvt:pre:funcbndtol* (default :math:`10^{-12}`) to absorb rounding; a
+negative value restores the previous bounds (``exp(x) >= 0``, none for
+``log``).
+
 In some cases, a different formulation can help automatic detection
 of bounds. In the below example, the ``==> / else`` operator
 cannot easily do this for variables ``DL``:

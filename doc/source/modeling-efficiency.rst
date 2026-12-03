@@ -159,6 +159,43 @@ integer by a submitted constraint, such as indicator binaries. Inspect the
 submitted model and compare fixed-budget solves if changing this control.
 
 
+.. _reformulation-size-controls:
+
+Reformulation size and simplification controls
+************************************************
+
+Some reformulation choices trade model size against structure. The
+defaults suit most models; the options below restore earlier behavior or
+help when a model grows too large:
+
+- **Inlining of linear subexpressions.** A linear subexpression used in
+  other expressions, such as a defined variable, is substituted into its
+  uses (*cvt:pre:unnest*, which also controls other kinds of inlining),
+  unless the substitution adds too many nonzeros:
+  *cvt:pre:agglinfill* (default 10; negative: no limit) limits the fill,
+  and *cvt:pre:aggquadfill* (default no limit) does the same for quadratic
+  subexpressions. A subexpression not inlined stays a variable defined by a
+  linear equality. ``cvt:pre:unnest=31 cvt:pre:agglinfill=-1`` gives the
+  behavior of release 20261029 and before.
+- **Unary encoding.** A comparison ``x == const`` of an integer variable
+  uses one binary variable per value of ``x`` when its domain has at most
+  *cvt:uenc:maxdom* values (default 10000; 0: never); larger domains get
+  reified inequalities for each compared value instead.
+- **Indicators with fixed binaries.** When the binary variable of an
+  indicator constraint becomes fixed during the conversion, the indicator is
+  replaced by its implied constraint, or dropped
+  (*cvt:pre:indfixedflag*, default 1; 0: only indicators whose binary is
+  fixed already when they are created).
+- **Contradictory bounds.** With *cvt:pre:infeasvarbnd=1*, MP reports the
+  model infeasible when the bounds of a variable become contradictory, also
+  bounds that MP deduced from several constraints. With 0 (default; MP2NL:
+  1), a warning is given and the bounds are passed on to the solver; an IIS
+  (*iis:find*) or a feasibility relaxation (*alg:feasrelax*) then concerns
+  the deduced bounds rather than those constraints.
+
+Option help (``<solver> -=``) gives the details.
+
+
 .. _declared-bounds-bigm:
 
 Declared bounds set the big-M constants

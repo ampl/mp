@@ -424,8 +424,21 @@ Where possible, the MP interface transforms strict operations to ones involving 
 so that optimization solvers can handle them. For example, this can be done when *expr1* and
 *expr2* are integer-valued, or when an expression like ``if Flow[i,j] > 0 then fixed[i,j]``
 expresses a fixed cost in an objective to be minimized. Where this is not possible, a small
-tolerance is introduced, as discussed in :ref:`expressions_supported`. Relational operators
+gap is introduced, as described below. Relational operators
 require careful modeling in regard to :ref:`numerical_accuracy`.
+
+For a strict comparison of a continuous expression in a logical constraint
+(``<``, ``>``, ``!=``, and the negation of ``<=``, ``>=``: with
+``b = 1 <==> x <= 5``, ``b = 0`` means ``x > 5``), the strict side excludes
+a gap of width *cvt:mip:eps* (default :math:`10^{-4}`): ``x < 5`` becomes
+``x <= 5 - 1e-4``. Where a bound of the expression lies closer than this gap,
+the strict side becomes that bound: ``x < 5e-5`` with ``x >= 0`` becomes
+``x <= 0``. If the gap is not smaller than the whole range of the expression,
+the warning *strict_cmp_eps* suggests a smaller *cvt:mip:eps* or rescaling
+the expression. Keep *cvt:mip:eps* at least as large as the solver's
+feasibility tolerance, otherwise the solver can accept both sides.
+For integer-valued expressions, the next integer is used instead
+(``x < 3`` is ``x <= 2``).
 
 
 .. code-block:: ampl
@@ -600,7 +613,8 @@ terms are linearized where possible, or approximated:
   (default 30; 0 restores the approximation below);
   integer powers :math:`x^k` are built from such products;
 - other products :math:`xy` are approximated as
-  :math:`((x+y)^2 - x^2 - y^2)/2` with piecewise-linear squares.
+  :math:`((x+y)^2 - (x-y)^2)/4` with piecewise-linear squares,
+  see :ref:`product-linearization`.
 
 Equal products share their reformulation. Constraint programming solvers
 (CP-SAT) receive products and integer powers natively (``acc:mul``, ``acc:powc``;
@@ -629,6 +643,37 @@ previously described. For example:
     subj to Eq {i in J} :
        x[i+neq] / (b[i+neq] * sum {j in J} x[j+neq] / b[j+neq]) =
           c[i] * x[i] / (40 * b[i] * sum {j in J} x[j] / b[j]);
+
+
+.. _product-linearization:
+
+Linearized products and squares
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Products and squares are linearized when the solver does not accept
+quadratic terms (for example HiGHS for constraints), or when this is
+requested by ``cvt:quadcon=0``, ``cvt:quadobj=0`` or an ``acc:quad...=0``
+option. The result is an approximation, so constraints and objective
+values of the solution satisfy the original model only within the
+accuracy of the piecewise-linear squares (see :ref:`nonlinear-pl-approx`);
+the :ref:`solution check <solution-check>` reports larger deviations.
+
+- A product :math:`xy` of variables becomes a new variable when the model
+  is read, defined by two squares of its own,
+  :math:`((x+y)^2 - (x-y)^2)/4`. Each square is approximated only
+  from the side that the direction of the product's term needs.
+- A square used in several places, such as a user's ``x^2`` that is also a
+  factor of a product, is approximated once for all of its uses (both
+  sides where needed), so that every constraint involving it holds within
+  the approximation accuracy.
+- Options restoring the previous forms: ``cvt:mip:prodsq=0`` uses
+  :math:`((x+y)^2 - x^2 - y^2)/2`, which shares :math:`x^2` and
+  :math:`y^2` between products and gives a smaller model when many
+  products have the same factors; ``cvt:mip:mulflat=0`` linearizes
+  products only when a quadratic constraint is converted;
+  ``cvt:fullsweep=0`` selects the previous order of conversions.
+  ``cvt:chk:latectx=1`` warns when an item converted for one direction
+  was later needed for another one (a diagnostic of these options).
 
 
 Rounding and integer division

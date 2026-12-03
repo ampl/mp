@@ -533,6 +533,10 @@ to suppress it a redirection is needed::
 
 *Related option*: `tech:timing`.
 
+Warnings and error messages of MP drivers are wrapped at 60 columns.
+Option ``tech:msgwidth`` sets the width; ``tech:msgwidth=0`` writes each
+message on one line, which can help scripts that parse the output.
+
 .. list-table::
    :header-rows: 0
 
@@ -697,10 +701,29 @@ Warm start
 
 Solution process can often benefit of a solution (a set of variable values) to start the algorithm. 
 This is passed to supporting solver automatically if the option is activated and variables in AMPL
-have a value assigned. Note that, for LP problems, also the dual values can be passed.
+have a value assigned. Note that, for continuous problems, also the dual values can be passed.
 
-This option controls whether to use incoming primal (and dual, for LP) variable values in 
-a warmstart.
+This option controls whether to use incoming primal (and dual, for continuous models)
+variable values in a warmstart. ``alg:start=0`` does not disable an incoming
+LP basis (suffix ``.sstatus``); use ``alg:basis=0`` for that, see :ref:`basisio`.
+
+For models with integer variables, primal values are passed as a MIP start.
+For continuous models (no unfixed integer variables, also after
+reformulation), and for solvers without MIP starts, option
+``alg:startpartial`` controls whether primal or dual values are used alone,
+when AMPL sends no values of the other kind (for example, after
+``let x := ...;`` before the first solve):
+
+* **1** - primal values without dual values
+* **2** - dual values without primal values
+* **3** - both (default)
+* **0** - primal and dual values are used only together (the behavior of
+  earlier versions).
+
+A solver or algorithm may ignore an incomplete start. When incoming values
+of a continuous model are not passed to the solver, because the driver
+does not support them for this model or needs both kinds (for example,
+COPT for an LP), the warnings *alg:start:primal* or *alg:start:dual* say so.
 
 When comparing formulations or solvers, give every run the same starting
 values, derived from the data (for example the current operating state),
@@ -711,17 +734,17 @@ whichever run receives it. See also :ref:`comparing-formulations`.
    :header-rows: 0
 
    * - **Option**
-     - ``alg:start``
+     - ``alg:start``, ``alg:startpartial``
    * - **Applicability**
-     - LP and MIP models
+     - LP, NLP and MIP models
    * - **Input**
-     - Variable values
+     - Variable values, dual values
    * - **Output**
      - None
    * - **Values**
      - Values:
 
-       * **0** - No
+       * **0** - No (an incoming LP basis is still used, see ``alg:basis``)
        * **1** - Yes (for LP: if there is no incoming alg:basis)
        * **2** - Yes (for LP: ignoring the incoming alg:basis, if any)
        * **3** - Yes (for LP: together with the incoming alg:basis, if any; default).
@@ -866,6 +889,15 @@ penalized violation. To trade the violation against the original objective
 at a given price, add a priced slack variable to the model instead.
 To find which constraints conflict, see :ref:`iis`, and
 `AMPL Colab notebooks on feasibility relaxation <https://colab.ampl.com/tags/feasibility-relaxation.html>`__.
+
+The relaxation concerns the model the solver receives. Variables and
+constraints added by MP's reformulations are never relaxed, and logical
+constraints are generally not relaxed. Bounds that MP deduces from
+the constraints (and AMPL's presolve) are hard: they can simplify a constraint
+away, or become contradictory (see *cvt:pre:infeasvarbnd*), so that the
+relaxation does not refer to the original constraints. For a relaxation
+in terms of the original constraints, switch presolve off: in AMPL
+``option presolve 0;``, in MP ``cvt:pre:all=0``.
 
 .. list-table::
    :header-rows: 0
@@ -1690,6 +1722,22 @@ COPT uses simplex by default; an explicit iteration limit selects barrier
 with crossover and counts barrier iterations. HiGHS, MOSEK, and SCIP use
 simplex. These options also apply to native fixed-model solves in Gurobi,
 CPLEX, and Xpress.
+
+With several objectives (``obj:multi=1``), Gurobi, CPLEX and Xpress do not
+solve a fixed model: the solve message says so, and the MIP values of all
+objectives are reported without duals or basis.
+For MIPs with quadratic or other nonlinear constraints:
+
+- Gurobi solves the fixed model of a quadratically constrained MIP only with
+  ``qcp:dual=1``; for models with general nonlinear constraints the fixed
+  solve is skipped with a message.
+- CPLEX solves the fixed quadratically constrained model by barrier: duals,
+  no basis. It is skipped, with a message, when the model also has
+  indicator, SOS or piecewise-linear constraints.
+- Xpress solves the fixed model as a nonlinear model, by default with a
+  local solver: duals, no basis. Options ``mip:basis:nlpsolver`` and
+  ``mip:basis:localsolver`` select the solver. (Xpress solves every fixed
+  model on a copy of the problem, keeping the original for later solves.)
 
 .. list-table::
    :header-rows: 0
