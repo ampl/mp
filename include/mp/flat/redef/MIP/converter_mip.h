@@ -652,8 +652,8 @@ private:
                        "integer factor with the smaller range if it needs "
                        "at most this many binary variables. Default 30. "
                        "Otherwise, and with 0, such products are "
-                       "approximated as ((x+y)^2-x^2-y^2)/2 with "
-                       "piecewise-linear squares, as for continuous factors. "
+                       "approximated by piecewise-linear squares, as for "
+                       "continuous factors (see cvt:mip:prodsq). "
                        "Products with a binary factor are always exact.",
                        options_.IntProdBits_, 0, 62);
     this->GetEnv().AddOption("cvt:mip:mulflat mulflat",
