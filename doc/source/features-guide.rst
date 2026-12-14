@@ -1075,9 +1075,22 @@ See `AMPL Colab notebooks on MGA <https://colab.ampl.com/tags/mga.html>`__.
 Sensitivity analysis
 --------------------
 
-It is often useful to know the ranges of variables and constraint bodies for which the optimal basis
-remains optimal. Solvers supporting this feature return such ranges in suffixes after solving to optimum.
-This option controls whether to calculate these values and return them in the suffixes listed below.
+After an LP is solved to optimality with a basis (and for a MIP, after the fixed model is solved,
+see :ref:`fixedModel`), sensitivity analysis tells how far a single piece of data can change
+while the current optimal basis stays optimal. Solvers supporting this feature return three kinds
+of ranges in suffixes:
+
+* **Objective ranging**: the range of each variable's objective coefficient.
+* **Right-hand side ranging**: the range of each constraint's right-hand side.
+* **Bound ranging**: the range of each variable or constraint lower and upper bound.
+
+The suffixes ``.down``, ``.current`` and ``.up`` are the same as those of the classic
+CPLEX driver: on variables they hold the objective ranging, on constraints the right-hand
+side ranging. For variables and for ``<=`` and ``>=`` constraints, a script that displays
+them works with every solver supporting this feature (see :ref:`support-by-solvers`) once
+``option solver`` and the solver's options string are changed, for example
+``option gurobi_options 'alg:sens=1';``. For ``=`` and ranged constraints, see the note
+under **Output**.
 
 .. list-table::
    :header-rows: 0
@@ -1085,29 +1098,54 @@ This option controls whether to calculate these values and return them in the su
    * - **Option**
      - ``alg:sens``
    * - **Applicability**
-     - LP and MIP models
+     - LP models. For MIP models, also set ``mip:basis=1`` (see :ref:`fixedModel`);
+       without it, the suffixes are returned as 0.
    * - **Input**
      - None
    * - **Output**
-     - Suffixes for variables only:
+     - Objective ranging, on variables:
 
-       * ``sensobjlo`` smallest objective coefficient
-       * ``sensobjhi`` greatest objective coefficient
-       * ``sensobj``   objective coefficients in the solver model
+       * ``sensobjlo`` (same as ``down``) smallest objective coefficient
+       * ``sensobj`` (same as ``current``) current objective coefficient in the solver model
+       * ``sensobjhi`` (same as ``up``) greatest objective coefficient
 
-       Suffixes for variables and constraints:
+       Right-hand side ranging, on constraints:
 
-       * ``senslblo`` smallest variable/constraint lower bound
-       * ``senslbhi`` greatest  lower bound
-       * ``sensublo`` smallest  upper bound
-       * ``sensubhi`` greatest  upper bound
+       * ``sensrhslo`` (same as ``down``) smallest right-hand side
+       * ``sensrhshi`` (same as ``up``) greatest right-hand side
+
+       Bound ranging, on variables and constraints:
+
+       * ``senslblo`` smallest lower bound
+       * ``senslbhi`` greatest lower bound
+       * ``sensublo`` smallest upper bound
+       * ``sensubhi`` greatest upper bound
+
+       AMPL represents every constraint as ``lb <= body <= ub``, and the bound ranging
+       suffixes refer to ``lb`` and ``ub``. For a ``>=`` constraint only the ``senslb*`` pair
+       is meaningful, and ``sensub*`` is returned as an infinite range. For a ``<=`` constraint
+       it is the other way round. In practice, use ``sensrhslo``/``sensrhshi`` (or
+       ``down``/``up``) on ``<=`` and ``>=`` constraints.
+
+       .. note::
+
+          Results for ``=`` constraints and for ranged constraints
+          (``lo <= body <= hi`` with ``lo < hi`` both finite) currently differ between
+          solvers. With Gurobi and CPLEX, an ``=`` constraint gets its right-hand side
+          range in ``sensrhslo``/``sensrhshi`` and in both bound pairs. On a ranged
+          constraint, Gurobi, CPLEX, HiGHS and COPT return in ``senslb*`` and ``sensub*``
+          the range of each side while the other side stays fixed, but
+          ``sensrhslo``/``sensrhshi`` do not have the same meaning for all solvers.
+
+       Infinite limits are returned as the solver's infinity, which depends on the
+       solver, e.g., ``1e+100`` for Gurobi and ``1e+20`` for CPLEX.
 
    * - **Values**
      - Sum of:
 
        * **0** - No (default)
        * **1** - Yes
-       
+
    * - **Example**
      - Use :ref:`multiObjectiveDiet`
 
@@ -1117,24 +1155,47 @@ This option controls whether to calculate these values and return them in the su
           option presolve 0;  # disable model transformations in AMPL
           solve;
 
-       Then the ranges for variables and constraints can be examined::
+       Objective ranging on the variables::
 
-          display Buy, Buy.sstatus, Buy.sensublo, Buy.sensubhi;
+          display Buy, Buy.sstatus, Buy.down, Buy.current, Buy.up;
 
-       Which gives:
+       Gives (Gurobi 14):
 
        .. code-block:: bash
 
-          display Buy.sensublo, Buy.sensubhi, Buy.sstatus, Buy;
-          :    Buy.sensublo  Buy.sensubhi Buy.sstatus     Buy       :=
-          BEEF    2           1e+100        low          2
-          CHK     9.12987         10.9792   upp         10
-          FISH    2           1e+100        low          2
-          HAM     2           1e+100        low          2
-          MCH     2           1e+100        low          2
-          MTL     6.23596     1e+100        bas          6.23596
-          SPG     5.25843     1e+100        bas          5.25843
-          TUR     2           1e+100        low          2;          
+          :        Buy    Buy.sstatus     Buy.down    Buy.current      Buy.up       :=
+          BEEF    2         low               1.45337     3.19      1e+100
+          CHK    10         upp         -1e+100           2.59           3.44337
+          FISH    2         low               2.03472     2.29      1e+100
+          HAM     2         low               2.19124     2.89      1e+100
+          MCH     2         low               1.64343     1.89      1e+100
+          MTL     6.23596   bas               1.79273     1.99           2.11415
+          SPG     5.25843   bas               1.84075     1.99           2.31879
+          TUR     2         low               2.14652     2.49      1e+100
+          ;
+
+       For example, the cost of MTL can move between 1.79273 and 2.11415 without
+       changing the optimal basis.
+
+       Right-hand side ranging on the ``>=`` constraints::
+
+          display diet_min.body, diet_min.dual, diet_min.down, diet_min.up;
+
+       Gives:
+
+       .. code-block:: bash
+
+          :   diet_min.body diet_min.dual diet_min.down diet_min.up    :=
+          A       1013.98     0              -1e+100       1013.98
+          B1       605        0              -1e+100        605
+          B2       492.416    0              -1e+100        492.416
+          C        700        0.00670787         627.5      801.892
+          CAL    16000        0.00447191       15246      16670
+          ;
+
+       The binding requirements C and CAL have nonzero duals and finite ranges.
+       For the others, the requirement can drop without limit and can rise up to
+       the current body value before it becomes binding.
 
 .. _kappa:
 
